@@ -7,14 +7,21 @@ use Klxm\Meta\Alt;
 use Redaxo\Core\Database\Sql;
 use Redaxo\Core\Filesystem\File;
 use Redaxo\Core\Filesystem\Path;
+use Redaxo\Core\Http\Response;
 use Redaxo\Core\MediaManager\MediaContext;
 use Redaxo\Core\MediaManager\MediaManager;
 use Redaxo\Core\MediaPool\Media;
 use RuntimeException;
 
+use function array_key_exists;
+use function function_exists;
 use function in_array;
 use function is_array;
 use function is_file;
+
+use const ARRAY_FILTER_USE_BOTH;
+use const JSON_UNESCAPED_SLASHES;
+use const PATHINFO_EXTENSION;
 
 /**
  * Bilder zerstörungsfrei bearbeiten: Zuschneiden, Drehen, Spiegeln, Ausrichten, Entzerren (Rechnung: ImageEdit, aus KLXM Studio).
@@ -123,6 +130,21 @@ final class ImageEditor
         $at = (int) (self::stored($file)['at'] ?? 0);
 
         return MediaManager::getUrl('image_editor_share', $file, max($at, $media->updateDate));
+    }
+
+    /**
+     * Small blurred version as background behind an image shown whole (MediaType\BackdropImage); null for files
+     * without image tools (SVG, GIF, video …).
+     */
+    public static function backdropUrl(string $file): ?string
+    {
+        $media = Media::get($file);
+        if (null === $media || !in_array(strtolower(pathinfo($file, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'webp', 'avif'], true)) {
+            return null;
+        }
+        $at = (int) (self::stored($file)['at'] ?? 0);
+
+        return MediaManager::getUrl('image_editor_backdrop', $file, max($at, $media->updateDate));
     }
 
     /** srcset über alle Breiten (bis zur Breite der bearbeiteten Fassung bzw. des Ausschnitts) */
@@ -270,7 +292,7 @@ final class ImageEditor
                 throw new RuntimeException('Das Bild lässt sich nicht öffnen.');
             }
             // EXIF-Ausrichtung (Fotos vom Telefon) vor den Schritten anwenden – wie beim Hochladen in Studio
-            if ('image/jpeg' === $media->type && \function_exists('exif_read_data')) {
+            if ('image/jpeg' === $media->type && function_exists('exif_read_data')) {
                 $exif = @exif_read_data($src);
                 $img = ImageEdit::orient($img, (int) ($exif['Orientation'] ?? 1));
             }
@@ -342,9 +364,7 @@ final class ImageEditor
         return Adjust::normalize(self::stored($file)['fx'] ?? '') ?? '';
     }
 
-    /**
-     * Fokuspunkt und Einpassen für die Ausgabe: style-Angaben für <img> (object-position/-fit) – leer = Standard des Kits.
-     */
+    /** Fokuspunkt und Einpassen für die Ausgabe: style-Angaben für <img> (object-position/-fit) – leer = Standard des Kits. */
     public static function imgStyle(string $file): string
     {
         $d = self::stored($file);
@@ -435,7 +455,7 @@ final class ImageEditor
         if (null === $ratio && '' !== ($style = self::imgStyle($file))) {
             $class = 'ie-' . substr(md5($style), 0, 10);
             $attrs['class'] = trim((string) ($attrs['class'] ?? '') . ' ' . $class);
-            $css = '<style nonce="' . \Redaxo\Core\View\escape(\Redaxo\Core\Http\Response::getNonce()) . '">.' . $class . '{'
+            $css = '<style nonce="' . \Redaxo\Core\View\escape(Response::getNonce()) . '">.' . $class . '{'
                 . str_replace(';', ' !important;', $style) . ' !important}</style>';
         }
 
