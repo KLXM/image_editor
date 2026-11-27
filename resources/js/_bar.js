@@ -1,9 +1,10 @@
 /* Ersatz für Studio _bar.js: Rückfrage als gestalteter <dialog> in der Ebene (keine window.confirm) */
 import { layerBox } from './_shadow.js';
+import { t } from './_i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-export function ask({ title, body = '', ok = 'OK', cancel = 'Abbrechen', danger = false }) {
+export function ask({ title, body = '', ok = t('OK'), cancel = t('Abbrechen'), danger = false }) {
   return new Promise((resolve) => {
     const d = document.createElement('dialog');
     d.className = 'adm-dialog adm-dialog--small ie-ask';

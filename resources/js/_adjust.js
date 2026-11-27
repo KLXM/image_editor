@@ -5,6 +5,7 @@
  */
 import { layerBox, applyCss } from './_shadow.js';
 import { ask } from './_bar.js';
+import { t } from './_i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const unamp = (u) => String(u || '').replace(/&amp;/g, '&');
@@ -12,7 +13,7 @@ const PRESET_CSS = {
   gray: 'grayscale(1)', sepia: 'sepia(.8)', warm: 'sepia(.3) saturate(1.25)', cool: 'hue-rotate(180deg) sepia(.35) hue-rotate(180deg) brightness(1.03)',
   muted: 'saturate(.45) brightness(1.03)', vivid: 'saturate(1.6) contrast(1.08)', contrast: 'contrast(1.35)',
 };
-const RANGES = { s: [0, 200, 'Sättigung'], b: [50, 150, 'Helligkeit'], c: [50, 150, 'Kontrast'] };
+const RANGES = { s: [0, 200, 'Sättigung'], b: [50, 150, 'Helligkeit'], c: [50, 150, 'Kontrast'] };   // label: t() when drawing
 
 export function parseFx(v) {
   const out = { p: '', s: 100, b: 100, c: 100, k: 0 };
@@ -46,10 +47,10 @@ export function adjustImage(m, { save, tab = 'adjust' } = {}) {
     const presets = m.presets || {};
     dlg.innerHTML = `
       <div class="ie-head">
-        <h2 id="ia-title">Bild anpassen <span>${esc(m.display || '')}</span></h2>
-        <div class="ie-tabs" role="tablist" aria-label="Werkzeuge">
-          <button type="button" role="tab" data-tab="adjust">Anpassen</button>
-          <button type="button" role="tab" data-tab="focus">Fokus &amp; Einpassen</button>
+        <h2 id="ia-title">${esc(t('Bild anpassen'))} <span>${esc(m.display || '')}</span></h2>
+        <div class="ie-tabs" role="tablist" aria-label="${esc(t('Werkzeuge'))}">
+          <button type="button" role="tab" data-tab="adjust">${esc(t('Anpassen'))}</button>
+          <button type="button" role="tab" data-tab="focus">${esc(t('Fokus & Einpassen'))}</button>
         </div>
       </div>
       <div class="ie-main">
@@ -60,12 +61,12 @@ export function adjustImage(m, { save, tab = 'adjust' } = {}) {
       </div>
       <p class="ie-err f-error" role="alert" hidden></p>
       <div class="ie-foot">
-        <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-before aria-pressed="false">Vorher/Nachher</button>
-        <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-resetall>Alles zurücksetzen</button>
+        <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-before aria-pressed="false">${esc(t('Vorher/Nachher'))}</button>
+        <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-resetall>${esc(t('Alles zurücksetzen'))}</button>
         <span class="ie-info" aria-live="polite"></span>
         <span class="ie-spacer"></span>
-        <button type="button" class="adm-btn adm-btn--ghost" data-cancel>Abbrechen</button>
-        <button type="button" class="adm-btn adm-btn--primary" data-save>Speichern</button>
+        <button type="button" class="adm-btn adm-btn--ghost" data-cancel>${esc(t('Abbrechen'))}</button>
+        <button type="button" class="adm-btn adm-btn--primary" data-save>${esc(t('Speichern'))}</button>
       </div>`;
     const $ = (s) => dlg.querySelector(s);
     const img = $('[data-img]');
@@ -84,27 +85,27 @@ export function adjustImage(m, { save, tab = 'adjust' } = {}) {
         i.style.objectFit = st.fit === 'contain' ? 'contain' : 'cover';
         i.style.objectPosition = `${st.focus.x}% ${st.focus.y}%`;
       });
-      $('.ie-info').textContent = tabNow === 'adjust' && st.fx.k > 0 ? 'Schärfen zeigt sich erst im gespeicherten Bild.' : '';
+      $('.ie-info').textContent = tabNow === 'adjust' && st.fx.k > 0 ? t('Schärfen zeigt sich erst im gespeicherten Bild.') : '';
     };
 
     const drawAdjust = () => {
-      panel.innerHTML = `<h3 class="ia-h">Effekt</h3><div class="ia-presets">`
-        + [['', 'Original'], ...Object.entries(presets)].map(([k, l]) => `<button type="button" class="ia-preset${st.fx.p === k ? ' is-on' : ''}" data-preset="${esc(k)}">
+      panel.innerHTML = `<h3 class="ia-h">${esc(t('Effekt'))}</h3><div class="ia-presets">`
+        + [['', t('Original')], ...Object.entries(presets)].map(([k, l]) => `<button type="button" class="ia-preset${st.fx.p === k ? ' is-on' : ''}" data-preset="${esc(k)}">
             <span class="ia-preset__pic"><img src="${esc(unamp(m.thumb || m.url))}" alt="" data-css="filter:${cssFilter({ p: k, s: 100, b: 100, c: 100, k: 0 })}"></span><span>${esc(l)}</span></button>`).join('')
-        + `</div>` + Object.entries(RANGES).map(([k, [min, max, label]]) => `<label class="ia-range"><span>${label}</span>
+        + `</div>` + Object.entries(RANGES).map(([k, [min, max, label]]) => `<label class="ia-range"><span>${esc(t(label))}</span>
             <input type="range" min="${min}" max="${max}" step="10" value="${st.fx[k]}" data-range="${k}"><output>${st.fx[k]} %</output></label>`).join('')
-        + `<label class="ia-range"><span>Schärfe</span><input type="range" min="-100" max="100" step="10" value="${st.fx.k}" data-range="k"><output>${st.fx.k > 0 ? '+' : ''}${st.fx.k}</output></label>
-           <p class="f-help">Links weichzeichnen, rechts schärfen.</p>
-           <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-reset="adjust">Anpassung zurücksetzen</button>`;
+        + `<label class="ia-range"><span>${esc(t('Schärfe'))}</span><input type="range" min="-100" max="100" step="10" value="${st.fx.k}" data-range="k"><output>${st.fx.k > 0 ? '+' : ''}${st.fx.k}</output></label>
+           <p class="f-help">${esc(t('Links weichzeichnen, rechts schärfen.'))}</p>
+           <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-reset="adjust">${esc(t('Anpassung zurücksetzen'))}</button>`;
       applyCss(panel);
     };
     const drawFocus = () => {
-      const fits = [['cover', 'Füllen', 'Rahmen ganz füllen, Ränder werden abgeschnitten – der Fokuspunkt bleibt sichtbar.'],
-        ['contain', 'Einpassen', 'Ganzes Bild im Rahmen zeigen (z. B. für Logos, Grafiken).'], ['original', 'Originalformat', 'Rahmen übernimmt das Seitenverhältnis des Bildes, wo das Kit es zulässt.']];
-      panel.innerHTML = `<h3 class="ia-h">Fokuspunkt</h3><p class="f-help">Ins Bild klicken: Dieser Punkt bleibt beim Zuschneiden in Rahmen sichtbar.</p>
-        <h3 class="ia-h">Im Rahmen</h3>` + fits.map(([v, l, h]) => `<label class="ia-fit"><input type="radio" name="ia-fit" value="${v}"${st.fit === v ? ' checked' : ''}> <span><strong>${l}</strong><small>${h}</small></span></label>`).join('')
-        + `<h3 class="ia-h">Vorschau in Rahmen</h3><div class="ia-frames">${['16-9', '1-1', '4-5'].map((r) => `<span class="ia-frame ia-frame--${r}" data-frame><img src="${esc(unamp(m.url))}" alt=""><small>${r.replace('-', ':')}</small></span>`).join('')}</div>
-        <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-reset="focus">Fokus zurücksetzen</button>`;
+      const fits = [['cover', t('Füllen'), t('Rahmen ganz füllen, Ränder werden abgeschnitten – der Fokuspunkt bleibt sichtbar.')],
+        ['contain', t('Einpassen'), t('Ganzes Bild im Rahmen zeigen (z. B. für Logos, Grafiken).')], ['original', t('Originalformat'), t('Rahmen übernimmt das Seitenverhältnis des Bildes, wo das Kit es zulässt.')]];
+      panel.innerHTML = `<h3 class="ia-h">${esc(t('Fokuspunkt'))}</h3><p class="f-help">${esc(t('Ins Bild klicken: Dieser Punkt bleibt beim Zuschneiden in Rahmen sichtbar.'))}</p>
+        <h3 class="ia-h">${esc(t('Im Rahmen'))}</h3>` + fits.map(([v, l, h]) => `<label class="ia-fit"><input type="radio" name="ia-fit" value="${v}"${st.fit === v ? ' checked' : ''}> <span><strong>${esc(l)}</strong><small>${esc(h)}</small></span></label>`).join('')
+        + `<h3 class="ia-h">${esc(t('Vorschau in Rahmen'))}</h3><div class="ia-frames">${['16-9', '1-1', '4-5'].map((r) => `<span class="ia-frame ia-frame--${r}" data-frame><img src="${esc(unamp(m.url))}" alt=""><small>${r.replace('-', ':')}</small></span>`).join('')}</div>
+        <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-reset="focus">${esc(t('Fokus zurücksetzen'))}</button>`;
     };
     const show = (t) => {
       tabNow = t;
@@ -154,7 +155,7 @@ export function adjustImage(m, { save, tab = 'adjust' } = {}) {
     }
     async function close() {
       if (busy) return;
-      if (JSON.stringify([fxString(st.fx), st.focus, st.fit]) !== start && !(await ask({ title: 'Ungespeicherte Änderungen verwerfen?', ok: 'Verwerfen' }))) return;
+      if (JSON.stringify([fxString(st.fx), st.focus, st.fit]) !== start && !(await ask({ title: t('Ungespeicherte Änderungen verwerfen?'), ok: t('Verwerfen') }))) return;
       dlg.close();
     }
     dlg.oncancel = (e) => { e.preventDefault(); close(); };

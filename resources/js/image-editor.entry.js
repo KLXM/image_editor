@@ -13,21 +13,25 @@ import { editImage, EDIT_TOOLS } from './_imageedit.js';
 import { setLayer, applyCss } from './_shadow.js';
 import { adjustImage } from './_adjust.js';
 import { cropImage } from './_crop.js';
+import { t, setTexts, hasTexts } from './_i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const LABELS = { crop: 'Zuschneiden', rotate: 'Drehen', flip: 'Spiegeln', straighten: 'Ausrichten', perspective: 'Entzerren' };
+const LABELS = () => ({ crop: t('Zuschneiden'), rotate: t('Drehen'), flip: t('Spiegeln'), straighten: t('Ausrichten'), perspective: t('Entzerren') });
 
 async function call(api, data) {
   const fd = new FormData();
   for (const [k, v] of Object.entries(data)) fd.append(k, typeof v === 'string' ? v : JSON.stringify(v));
+  // texts of the interface in the user's language: the first call asks for them if the page did not provide them
+  if (!hasTexts()) fd.append('i18n', '1');
   let res;
   try {
     res = await fetch(String(api).replace(/&amp;/g, '&'), { method: 'POST', body: fd, credentials: 'same-origin' });
   } catch {
-    throw new Error('Keine Verbindung zum Server.');
+    throw new Error(t('Keine Verbindung zum Server.'));
   }
-  const json = await res.json().catch(() => ({ ok: false, error: 'Sitzung abgelaufen – bitte die Seite neu laden.' }));
-  if (!json.ok) throw new Error(json.error || 'Unbekannter Fehler.');
+  const json = await res.json().catch(() => ({ ok: false, error: t('Sitzung abgelaufen – bitte die Seite neu laden.') }));
+  if (json.i18n) setTexts(json.i18n);
+  if (!json.ok) throw new Error(json.error || t('Unbekannter Fehler.'));
   return json.item;
 }
 
@@ -61,7 +65,7 @@ async function crop({ file, api, ratio = '' }) {
   });
 }
 
-const FIT_LABEL = { cover: 'Füllen (zuschneiden) – wie im Kit', contain: 'Einpassen (ganzes Bild im Rahmen)', original: 'Originalformat (Rahmen passt sich an)' };
+const FIT_LABEL = () => ({ cover: t('Füllen (zuschneiden) – wie im Kit'), contain: t('Einpassen (ganzes Bild im Rahmen)'), original: t('Originalformat (Rahmen passt sich an)') });
 
 /**
  * Medienpool (Seitenleiste eines Bildes), wie die Mediathek in KLXM Studio: Vorschau mit Fokuspunkt (ins Bild klicken),
@@ -79,21 +83,22 @@ function init(scope = document) {
 
     const render = () => {
       const f = m.focus || { x: 50, y: 50 };
+      const labels = LABELS(), fits = FIT_LABEL();
       box.innerHTML = `
-        <div class="ie-pv" data-ie-focus title="Ins Bild klicken: Fokuspunkt setzen">
+        <div class="ie-pv" data-ie-focus title="${esc(t('Ins Bild klicken: Fokuspunkt setzen'))}">
           <img src="${esc(m.url)}" alt="" draggable="false"><span class="ie-pv__dot" data-css="left:${f.x}%;top:${f.y}%"></span>
         </div>
-        <p class="ie-orig"><a href="${esc(m.original)}" target="_blank" rel="noopener">Original ansehen</a>${m.original_size ? ` · ${m.original_size.w} × ${m.original_size.h} px` : ''}</p>
-        <div class="ie-bar" role="toolbar" aria-label="Bild bearbeiten">${EDIT_TOOLS.map((k) => `<button type="button" class="ie-bar__btn" data-ie-tool="${k}"><span>${esc(LABELS[k])}</span></button>`).join('')}</div>
-        <p class="ie-help">Fokuspunkt: ins Bild klicken (z. B. aufs Gesicht). Dieser Bereich bleibt in jedem Format sichtbar.</p>
-        <h4 class="ie-sec">Zuschnitte je Format <small>– klicken zum Zoomen und Zuschneiden</small></h4>
-        <div class="ie-thumbs">${(m.ratios || []).map((r) => `<button type="button" class="ie-thumb${m.crops?.[r] ? ' is-set' : ''}" data-ie-ratio="${r}" title="${m.crops?.[r] ? 'Eigener Ausschnitt' : 'Automatisch (Fokuspunkt)'}">
+        <p class="ie-orig"><a href="${esc(m.original)}" target="_blank" rel="noopener">${esc(t('Original ansehen'))}</a>${m.original_size ? ` · ${m.original_size.w} × ${m.original_size.h} px` : ''}</p>
+        <div class="ie-bar" role="toolbar" aria-label="${esc(t('Bild bearbeiten'))}">${EDIT_TOOLS.map((k) => `<button type="button" class="ie-bar__btn" data-ie-tool="${k}"><span>${esc(labels[k])}</span></button>`).join('')}</div>
+        <p class="ie-help">${esc(t('Fokuspunkt: ins Bild klicken (z. B. aufs Gesicht). Dieser Bereich bleibt in jedem Format sichtbar.'))}</p>
+        <h4 class="ie-sec">${esc(t('Zuschnitte je Format'))} <small>– ${esc(t('klicken zum Zoomen und Zuschneiden'))}</small></h4>
+        <div class="ie-thumbs">${(m.ratios || []).map((r) => `<button type="button" class="ie-thumb${m.crops?.[r] ? ' is-set' : ''}" data-ie-ratio="${r}" title="${esc(m.crops?.[r] ? t('Eigener Ausschnitt') : t('Automatisch (Fokuspunkt)'))}">
           <span class="ie-thumb__img" data-css="aspect-ratio:${r.replace(':', '/')}"><img src="${esc(m.thumbs?.[r] || '')}" alt="" loading="lazy"></span><span class="ie-thumb__r">${r}</span></button>`).join('')}</div>
-        <h4 class="ie-sec">Anpassen <small>– Effekte, Sättigung, Helligkeit, Kontrast, Schärfe</small></h4>
-        <p class="ie-row"><span>${esc(m.fx_label || 'Original (ohne Anpassung)')}</span><button type="button" class="rex-button" data-size="xs" data-ie-adjust="adjust">Anpassen …</button></p>
-        <h4 class="ie-sec">Darstellung im Rahmen <small>– füllen, einpassen oder Originalformat</small></h4>
-        <p class="ie-row"><span>${esc(FIT_LABEL[m.fit] || FIT_LABEL.cover)}</span><button type="button" class="rex-button" data-size="xs" data-ie-adjust="focus">Rahmen …</button></p>
-        <p class="ie-help" data-image-editor-state>${m.edit || m.fx ? '<strong>Bearbeitet</strong> – das Original bleibt erhalten.' : 'Das Original bleibt immer erhalten.'}</p>`;
+        <h4 class="ie-sec">${esc(t('Anpassen'))} <small>– ${esc(t('Effekte, Sättigung, Helligkeit, Kontrast, Schärfe'))}</small></h4>
+        <p class="ie-row"><span>${esc(m.fx_label || t('Original (ohne Anpassung)'))}</span><button type="button" class="rex-button" data-size="xs" data-ie-adjust="adjust">${esc(t('Anpassen …'))}</button></p>
+        <h4 class="ie-sec">${esc(t('Darstellung im Rahmen'))} <small>– ${esc(t('füllen, einpassen oder Originalformat'))}</small></h4>
+        <p class="ie-row"><span>${esc(fits[m.fit] || fits.cover)}</span><button type="button" class="rex-button" data-size="xs" data-ie-adjust="focus">${esc(t('Rahmen …'))}</button></p>
+        <p class="ie-help" data-image-editor-state>${m.edit || m.fx ? `<strong>${esc(t('Bearbeitet'))}</strong> – ${esc(t('das Original bleibt erhalten.'))}` : esc(t('Das Original bleibt immer erhalten.'))}</p>`;
       applyCss(box);
     };
     render();
@@ -126,7 +131,7 @@ function init(scope = document) {
   });
 }
 
-window.ImageEditor = { open, adjust, crop, init, setLayer };
+window.ImageEditor = { open, adjust, crop, init, setLayer, setTexts };
 if (document.readyState !== 'loading') init(document);
 else document.addEventListener('DOMContentLoaded', () => init(document));
 // Backend: neues Markup (z. B. die Detailansicht des Medienpools im Overlay) meldet der Core mit „rex:ready“

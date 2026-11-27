@@ -5,6 +5,7 @@ namespace Klxm\ImageEditor;
 use GdImage;
 use Imagick;
 use Intervention\Image\Interfaces\ImageInterface;
+use Redaxo\Core\Translation\I18n;
 
 use function count;
 use function in_array;
@@ -22,11 +23,22 @@ use function is_string;
  */
 final class Adjust
 {
-    /** Effekte → Bezeichnung */
+    /** Effekte → Bezeichnung (deutsch; übersetzt: presets()) */
     public const array PRESETS = [
         'gray' => 'S/W', 'sepia' => 'Sepia', 'warm' => 'Warm', 'cool' => 'Kühl',
         'muted' => 'Entsättigt', 'vivid' => 'Kräftig', 'contrast' => 'Kontrast',
     ];
+    /** @return array<string, string> Effekte → Bezeichnung in der Sprache des Benutzers */
+    public static function presets(): array
+    {
+        $out = [];
+        foreach (array_keys(self::PRESETS) as $k) {
+            $out[$k] = I18n::rawMsg('image_editor_fx_' . $k);
+        }
+
+        return $out;
+    }
+
     /** Regler in Prozent: [min, max], Schrittweite STEP */
     public const array RANGES = ['s' => [0, 200], 'b' => [50, 150], 'c' => [50, 150]];
     public const int STEP = 10;
@@ -126,14 +138,14 @@ final class Adjust
         if (!$a) {
             return '';
         }
-        $out = null !== $a['p'] ? [self::PRESETS[$a['p']]] : [];
-        foreach (['s' => 'Sättigung', 'b' => 'Helligkeit', 'c' => 'Kontrast'] as $k => $l) {
+        $out = null !== $a['p'] ? [self::presets()[$a['p']]] : [];
+        foreach (['s' => I18n::rawMsg('image_editor_saturation'), 'b' => I18n::rawMsg('image_editor_brightness'), 'c' => I18n::rawMsg('image_editor_contrast')] as $k => $l) {
             if (100 !== $a[$k]) {
                 $out[] = $l . ' ' . $a[$k] . ' %';
             }
         }
         if (0 !== $a['k']) {
-            $out[] = $a['k'] > 0 ? 'Geschärft' : 'Weichgezeichnet';
+            $out[] = $a['k'] > 0 ? I18n::rawMsg('image_editor_sharpened') : I18n::rawMsg('image_editor_softened');
         }
 
         return implode(' · ', $out);

@@ -42,7 +42,8 @@ final class ImageEdit
     /** Texte (Übersetzung über REDAXO I18n folgt) */
     private static function t(string $text): string
     {
-        return $text;
+        // German text as key, like t() in the script: translation from lang/*.lang (image_editor_ui_*), if REDAXO is loaded
+        return class_exists(ImageEditorAddon::class, false) ? ImageEditorAddon::texts()[$text] ?? $text : $text;
     }
 
     // ================================================================= Format
@@ -501,12 +502,12 @@ final class ImageEdit
 
         // Einbeschriebenes Rechteck
         [$w, $h] = self::inscribed(100, 100, 0);
-        $t($w == 100.0 && $h == 100.0, 'inscribed: 0° = unverändert');
+        $t($w == 100.0 && $h == 100.0, 'inscribed: 0° = unchanged');
         [$w, $h] = self::inscribed(100, 100, 45);
-        $t($near($w, 70.71) && $near($h, 70.71), 'inscribed: Quadrat 45° → 70,7 × 70,7');
+        $t($near($w, 70.71) && $near($h, 70.71), 'inscribed: square 45° → 70.7 × 70.7');
         [$w, $h] = self::inscribed(1500, 1000, 7.5);
-        $t($near($w, 1404.5, 1) && $near($h, 823.7, 1), 'inscribed: 1500×1000 bei 7,5° ≈ 1404 × 824');
-        $t(self::inscribed(1500, 1000, -7.5) == self::inscribed(1500, 1000, 7.5), 'inscribed: symmetrisch zu ±Winkel');
+        $t($near($w, 1404.5, 1) && $near($h, 823.7, 1), 'inscribed: 1500×1000 at 7.5° ≈ 1404 × 824');
+        $t(self::inscribed(1500, 1000, -7.5) == self::inscribed(1500, 1000, 7.5), 'inscribed: symmetric for ±angle');
         foreach ([[1600, 900, 3.3], [900, 1600, -12.7], [1200, 1200, 30], [4000, 500, 20], [800, 600, 44.9]] as [$W, $H, $deg]) {
             [$iw, $ih] = self::inscribed($W, $H, $deg);
             $a = deg2rad($deg);
@@ -525,41 +526,41 @@ final class ImageEdit
             $t(!$inside($iw * 1.01, $ih * 1.01), "inscribed: {$W}×{$H} bei {$deg}° ist maximal");
         }
         [$bw, $bh] = self::rotatedBox(100, 50, 90);
-        $t($near($bw, 50, 0.01) && $near($bh, 100, 0.01), 'rotatedBox: 90° vertauscht die Seiten');
+        $t($near($bw, 50, 0.01) && $near($bh, 100, 0.01), 'rotatedBox: 90° swaps the sides');
 
         // Entzerren: Ausgabegröße und Homographie
         $q = [[10, 20], [410, 60], [400, 360], [20, 320]];
-        $t(self::perspectiveSize($q) === [402, 300], 'perspectiveSize: Kanten → 402 × 300');
-        $t(self::perspectiveSize($q, 'image', 4 / 3) === [402, 301], 'perspectiveSize: Seitenverhältnis des Bildes 4:3');
+        $t(self::perspectiveSize($q) === [402, 300], 'perspectiveSize: edges → 402 × 300');
+        $t(self::perspectiveSize($q, 'image', 4 / 3) === [402, 301], 'perspectiveSize: image aspect ratio 4:3');
         $hm = self::homography([[0, 0], [402, 0], [402, 300], [0, 300]], $q);
         $hit = true;
         foreach ([[0, 0], [402, 0], [402, 300], [0, 300]] as $i => [$x, $y]) {
             [$u, $v] = self::project($hm, $x, $y);
             $hit = $hit && $near($u, $q[$i][0], 1e-6) && $near($v, $q[$i][1], 1e-6);
         }
-        $t($hit, 'homography: Ecken landen exakt auf dem Viereck');
-        $t(self::homography([[0, 0], [1, 0], [2, 0], [3, 0]], $q) === [], 'homography: entartete Punkte → leer');
+        $t($hit, 'homography: corners land exactly on the quadrilateral');
+        $t(self::homography([[0, 0], [1, 0], [2, 0], [3, 0]], $q) === [], 'homography: degenerate points → empty');
 
         // Format
-        $t(self::normalize(null) === [] && self::normalize('') === [], 'normalize: leer = keine Bearbeitung');
+        $t(self::normalize(null) === [] && self::normalize('') === [], 'normalize: empty = no edit');
         $n = self::normalize(['rot' => -90, 'angle' => '7.54', 'flip_h' => 1, 'fill' => '#FFFFFF', 'crop' => ['x' => 0, 'y' => 0.1, 'w' => 1, 'h' => 0.5, 'ratio' => '16:9']]);
-        $t($n === ['flip_h' => true, 'rot' => 270, 'angle' => 7.5, 'fill' => '#ffffff', 'crop' => ['x' => 0.0, 'y' => 0.1, 'w' => 1.0, 'h' => 0.5, 'ratio' => '16:9']], 'normalize: kanonisch');
+        $t($n === ['flip_h' => true, 'rot' => 270, 'angle' => 7.5, 'fill' => '#ffffff', 'crop' => ['x' => 0.0, 'y' => 0.1, 'w' => 1.0, 'h' => 0.5, 'ratio' => '16:9']], 'normalize: canonical');
         $t(self::normalize($n) === $n, 'normalize: idempotent');
-        $t(self::normalize(['angle' => 46]) === null, 'normalize: Winkel über 45° abgelehnt');
-        $t(self::normalize(['rot' => 45]) === null, 'normalize: nur 90°-Schritte');
-        $t(self::normalize(['fill' => 'red; x']) === null, 'normalize: Füllfarbe nur #rrggbb');
-        $t(self::normalize(['crop' => ['x' => 0, 'y' => 0, 'w' => 1, 'h' => 1, 'ratio' => '7:5']]) === null, 'normalize: unbekanntes Seitenverhältnis abgelehnt');
-        $t(self::normalize(['quad' => [[0, 0], [1, 0], [0, 1], [1, 1]]]) === null, 'normalize: überschlagenes Viereck abgelehnt');
-        $t(self::normalize(['quad' => [[0, 0], [1, 0], [1, 1], [0, 1]], 'angle' => 0]) === [], 'normalize: Ausgangslage entfällt');
-        $t(!isset(self::normalize(['fill' => '#000000'])['fill']), 'normalize: Füllfarbe nur mit freier Drehung');
+        $t(self::normalize(['angle' => 46]) === null, 'normalize: angle above 45° rejected');
+        $t(self::normalize(['rot' => 45]) === null, 'normalize: only 90° steps');
+        $t(self::normalize(['fill' => 'red; x']) === null, 'normalize: fill colour only #rrggbb');
+        $t(self::normalize(['crop' => ['x' => 0, 'y' => 0, 'w' => 1, 'h' => 1, 'ratio' => '7:5']]) === null, 'normalize: unknown aspect ratio rejected');
+        $t(self::normalize(['quad' => [[0, 0], [1, 0], [0, 1], [1, 1]]]) === null, 'normalize: self-intersecting quadrilateral rejected');
+        $t(self::normalize(['quad' => [[0, 0], [1, 0], [1, 1], [0, 1]], 'angle' => 0]) === [], 'normalize: initial position dropped');
+        $t(!isset(self::normalize(['fill' => '#000000'])['fill']), 'normalize: fill colour only with free rotation');
 
         // Reihenfolge der Schritte
-        $t(self::OPS === ['exif', 'perspective', 'flip', 'rotate90', 'rotate', 'crop', 'sizes', 'fx'], 'Reihenfolge: EXIF → Entzerren → Spiegeln/Drehen → Zuschnitt → Größen → CSS');
-        $t(self::outputSize(1600, 1200, ['rot' => 90]) === [1200, 1600], 'outputSize: 90° vertauscht die Seiten');
-        $t(self::outputSize(200, 100, ['rot' => 90, 'crop' => ['x' => 0, 'y' => 0, 'w' => 1, 'h' => 0.5, 'ratio' => 'free']]) === [100, 100], 'outputSize: Zuschnitt nach der Drehung');
+        $t(self::OPS === ['exif', 'perspective', 'flip', 'rotate90', 'rotate', 'crop', 'sizes', 'fx'], 'Order: EXIF → perspective → flip/rotate → crop → sizes → CSS');
+        $t(self::outputSize(1600, 1200, ['rot' => 90]) === [1200, 1600], 'outputSize: 90° swaps the sides');
+        $t(self::outputSize(200, 100, ['rot' => 90, 'crop' => ['x' => 0, 'y' => 0, 'w' => 1, 'h' => 0.5, 'ratio' => 'free']]) === [100, 100], 'outputSize: crop after rotation');
         [$cw, $ch] = self::outputSize(1600, 1200, ['rot' => 90, 'angle' => 7.5, 'crop' => ['x' => 0, 'y' => 0, 'w' => 1, 'h' => 1, 'ratio' => '16:9']]);
-        $t(abs($cw / $ch - 16 / 9) < 0.01, 'outputSize: 16:9 nach Drehung exakt');
-        $t(self::exifOps(6) === [null, 90] && self::exifOps(5) === ['h', 270] && self::exifOps(7) === ['h', 90], 'EXIF: gespiegelte Ausrichtungen 5 und 7');
+        $t(abs($cw / $ch - 16 / 9) < 0.01, 'outputSize: 16:9 exact after rotation');
+        $t(self::exifOps(6) === [null, 90] && self::exifOps(5) === ['h', 270] && self::exifOps(7) === ['h', 90], 'EXIF: mirrored orientations 5 and 7');
 
         // Anwenden mit GD auf einem kleinen Testbild (links rot, rechts blau)
         if (function_exists('imagecreatetruecolor')) {
@@ -571,20 +572,20 @@ final class ImageEdit
             };
             $red = fn($im, $x, $y) => ((imagecolorat($im, $x, $y) >> 16) & 0xFF) > 200;
             $im = self::apply($mk(), ['flip_h' => true]);
-            $t(!$red($im, 10, 50) && $red($im, 190, 50), 'GD: horizontal spiegeln');
+            $t(!$red($im, 10, 50) && $red($im, 190, 50), 'GD: flip horizontally');
             $im = self::apply($mk(), ['rot' => 90]);
-            $t(imagesx($im) === 100 && imagesy($im) === 200 && $red($im, 50, 10), 'GD: 90° im Uhrzeigersinn (links wird oben)');
+            $t(imagesx($im) === 100 && imagesy($im) === 200 && $red($im, 50, 10), 'GD: 90° clockwise (left becomes top)');
             $im = self::apply($mk(), ['rot' => 90, 'crop' => ['x' => 0, 'y' => 0, 'w' => 1, 'h' => 0.5, 'ratio' => 'free']]);
-            $t(imagesx($im) === 100 && imagesy($im) === 100 && $red($im, 50, 90), 'GD: Zuschnitt nach der Drehung (nur rote Hälfte)');
+            $t(imagesx($im) === 100 && imagesy($im) === 100 && $red($im, 50, 90), 'GD: crop after rotation (red half only)');
             $im = self::apply($mk(), ['angle' => 7.5]);
-            $t([imagesx($im), imagesy($im)] === self::outputSize(200, 100, ['angle' => 7.5]), 'GD: freie Drehung mit Zuschnitt = berechnete Größe');
+            $t([imagesx($im), imagesy($im)] === self::outputSize(200, 100, ['angle' => 7.5]), 'GD: free rotation with crop = computed size');
             $px = imagecolorat($im, 0, 0);
-            $t((($px >> 16) & 0xFF) > 200 || ($px & 0xFF) > 200, 'GD: freie Drehung ohne leere Ecken');
+            $t((($px >> 16) & 0xFF) > 200 || ($px & 0xFF) > 200, 'GD: free rotation without empty corners');
             $im = self::apply($mk(), ['angle' => -10, 'fill' => '#00ff00']);
-            $t(((imagecolorat($im, 0, 0) >> 8) & 0xFF) > 200, 'GD: freie Drehung mit Füllfarbe');
+            $t(((imagecolorat($im, 0, 0) >> 8) & 0xFF) > 200, 'GD: free rotation with fill colour');
             // Entzerren: schräges Viereck innerhalb der roten Hälfte → nur Rot
             $im = self::perspectiveGd($mk(), [[10, 10], [90, 20], [85, 90], [15, 80]], 60, 50);
-            $t(imagesx($im) === 60 && imagesy($im) === 50 && $red($im, 1, 1) && $red($im, 58, 48), 'GD: Entzerren bildet das Viereck aufs Rechteck ab');
+            $t(imagesx($im) === 60 && imagesy($im) === 50 && $red($im, 1, 1) && $red($im, 58, 48), 'GD: perspective maps the quadrilateral onto the rectangle');
         }
         return ['ok' => $ok, 'fails' => $fails];
     }

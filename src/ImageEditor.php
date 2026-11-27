@@ -11,6 +11,7 @@ use Redaxo\Core\Http\Response;
 use Redaxo\Core\MediaManager\MediaContext;
 use Redaxo\Core\MediaManager\MediaManager;
 use Redaxo\Core\MediaPool\Media;
+use Redaxo\Core\Translation\I18n;
 use RuntimeException;
 
 use function array_key_exists;
@@ -237,12 +238,12 @@ final class ImageEditor
      */
     public static function saveCrop(string $file, string $ratio, mixed $rect): array
     {
-        $media = Media::get($file) ?? throw new RuntimeException('Bild nicht gefunden.');
+        $media = Media::get($file) ?? throw new RuntimeException(I18n::rawMsg('image_editor_error_not_found'));
         if (null !== ($why = self::editable($media))) {
             throw new RuntimeException($why);
         }
         if (!in_array($ratio, self::RATIOS, true)) {
-            throw new RuntimeException('Unbekanntes Bildformat.');
+            throw new RuntimeException(I18n::rawMsg('image_editor_error_ratio'));
         }
         $data = self::stored($file);
         $crops = self::crops($file);
@@ -250,7 +251,7 @@ final class ImageEditor
         if (is_array($rect)) {
             $f = static fn (string $k): float => round(max(0.0, min(1.0, (float) ($rect[$k] ?? 0))), 5);
             if ($f('w') <= 0 || $f('h') <= 0) {
-                throw new RuntimeException('Ungültiger Ausschnitt.');
+                throw new RuntimeException(I18n::rawMsg('image_editor_error_crop'));
             }
             $crops[$ratio] = ['x' => $f('x'), 'y' => $f('y'), 'w' => $f('w'), 'h' => $f('h')];
         }
@@ -270,13 +271,13 @@ final class ImageEditor
      */
     public static function save(string $file, mixed $ops): array
     {
-        $media = Media::get($file) ?? throw new RuntimeException('Bild nicht gefunden.');
+        $media = Media::get($file) ?? throw new RuntimeException(I18n::rawMsg('image_editor_error_not_found'));
         if (null !== ($why = self::editable($media))) {
             throw new RuntimeException($why);
         }
         $clean = ImageEdit::normalize($ops);
         if (null === $clean) {
-            throw new RuntimeException('Ungültige Bearbeitung.');
+            throw new RuntimeException(I18n::rawMsg('image_editor_error_edit'));
         }
 
         foreach (['jpg', 'png'] as $ext) {
@@ -289,7 +290,7 @@ final class ImageEditor
             $src = Path::media($file);
             $img = @imagecreatefromstring((string) file_get_contents($src));
             if (!$img instanceof GdImage) {
-                throw new RuntimeException('Das Bild lässt sich nicht öffnen.');
+                throw new RuntimeException(I18n::rawMsg('image_editor_error_open'));
             }
             // EXIF-Ausrichtung (Fotos vom Telefon) vor den Schritten anwenden – wie beim Hochladen in Studio
             if ('image/jpeg' === $media->type && function_exists('exif_read_data')) {
@@ -304,7 +305,7 @@ final class ImageEditor
             File::put($target, '');
             $ok = $png ? (imagesavealpha($out, true) && imagepng($out, $target, 6)) : imagejpeg($out, $target, 90);
             if (!$ok) {
-                throw new RuntimeException('Die bearbeitete Fassung konnte nicht gespeichert werden.');
+                throw new RuntimeException(I18n::rawMsg('image_editor_error_save'));
             }
             $stored = ['ops' => $clean, 'orig' => ['w' => $ow, 'h' => $oh]];
         }
@@ -320,13 +321,13 @@ final class ImageEditor
      */
     public static function saveAdjust(string $file, mixed $fx, mixed $focus, mixed $fit): array
     {
-        $media = Media::get($file) ?? throw new RuntimeException('Bild nicht gefunden.');
+        $media = Media::get($file) ?? throw new RuntimeException(I18n::rawMsg('image_editor_error_not_found'));
         if (null !== ($why = self::editable($media))) {
             throw new RuntimeException($why);
         }
         $clean = Adjust::normalize($fx);
         if (null === $clean) {
-            throw new RuntimeException('Ungültige Anpassung.');
+            throw new RuntimeException(I18n::rawMsg('image_editor_error_adjust'));
         }
         $data = self::stored($file);
         unset($data['fx'], $data['focus'], $data['fit']);
@@ -386,7 +387,7 @@ final class ImageEditor
      */
     public static function info(string $file): array
     {
-        $media = Media::get($file) ?? throw new RuntimeException('Bild nicht gefunden.');
+        $media = Media::get($file) ?? throw new RuntimeException(I18n::rawMsg('image_editor_error_not_found'));
         $ops = self::ops($file);
         [$w, $h] = self::size($file);
 
@@ -409,7 +410,7 @@ final class ImageEditor
             'ratios' => self::RATIOS,
             // Vorschau je Format (Medienpool: „Zuschnitte je Format“)
             'thumbs' => array_combine(self::RATIOS, array_map(static fn (string $r) => self::url($file, 320, $r), self::RATIOS)),
-            'presets' => Adjust::PRESETS,
+            'presets' => Adjust::presets(),
             'editable' => self::editable($media),
             'pool' => false,
         ];

@@ -7,6 +7,7 @@
  *   cropImage(m, { ratio, only, save })   m = info() des Servers, save(ratio, rect|null) → Promise(item)
  */
 import { layerBox, applyCss } from './_shadow.js';
+import { t } from './_i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $ = (sel, el) => el.querySelector(sel);
@@ -25,26 +26,26 @@ export function cropImage(m, { ratio = '', only = '', save }) {
     let result;
     dlg.innerHTML = `
       <div class="cr-head">
-        <h2 id="cr-title">Ausschnitt je Format <span>${esc(m.display)}</span></h2>
-        <div class="cr-ratios" role="tablist" aria-label="Bildformat">${ratios.map((r) => `<button type="button" role="tab" data-ratio="${r}"><span class="cr-shape" data-css="aspect-ratio:${r.replace(':', '/')}"></span>${r}${only === r ? ' <em>hier</em>' : ''}</button>`).join('')}</div>
+        <h2 id="cr-title">${esc(t('Ausschnitt je Format'))} <span>${esc(m.display)}</span></h2>
+        <div class="cr-ratios" role="tablist" aria-label="${esc(t('Bildformat'))}">${ratios.map((r) => `<button type="button" role="tab" data-ratio="${r}"><span class="cr-shape" data-css="aspect-ratio:${r.replace(':', '/')}"></span>${r}${only === r ? ` <em>${esc(t('hier'))}</em>` : ''}</button>`).join('')}</div>
       </div>
-      <div class="cr-view" tabindex="0" aria-label="Bildausschnitt: ziehen zum Verschieben, Mausrad oder Plus/Minus zum Zoomen, Pfeiltasten zum Verschieben">
+      <div class="cr-view" tabindex="0" aria-label="${esc(t('Bildausschnitt: ziehen zum Verschieben, Mausrad oder Plus/Minus zum Zoomen, Pfeiltasten zum Verschieben'))}">
         <img alt="" draggable="false" src="${esc(m.url)}">
         <div class="cr-frame"><i></i><i></i><i></i><i></i></div>
       </div>
       <div class="cr-bar">
-        <button type="button" class="cr-z" data-z="-1" aria-label="Verkleinern">−</button>
-        <input type="range" min="0" max="1000" value="0" aria-label="Zoom" data-zoom>
-        <button type="button" class="cr-z" data-z="1" aria-label="Vergrößern">+</button>
+        <button type="button" class="cr-z" data-z="-1" aria-label="${esc(t('Verkleinern'))}">−</button>
+        <input type="range" min="0" max="1000" value="0" aria-label="${esc(t('Zoom'))}" data-zoom>
+        <button type="button" class="cr-z" data-z="1" aria-label="${esc(t('Vergrößern'))}">+</button>
         <span class="cr-info" aria-live="polite"></span>
         <span class="cr-spacer"></span>
-        <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-reset>Automatisch (Fokuspunkt)</button>
+        <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-reset>${esc(t('Automatisch (Fokuspunkt)'))}</button>
       </div>
       <p class="cr-err" role="alert" hidden></p>
       <div class="cr-foot">
-        <p class="cr-help">Ziehen = verschieben · Mausrad/Trackpad = zoomen · Doppelklick = automatisch</p>
-        <button type="button" class="adm-btn adm-btn--ghost" data-cancel>Abbrechen</button>
-        <button type="button" class="adm-btn adm-btn--primary" data-save>Übernehmen</button>
+        <p class="cr-help">${esc(t('Ziehen = verschieben · Mausrad/Trackpad = zoomen · Doppelklick = automatisch'))}</p>
+        <button type="button" class="adm-btn adm-btn--ghost" data-cancel>${esc(t('Abbrechen'))}</button>
+        <button type="button" class="adm-btn adm-btn--primary" data-save>${esc(t('Übernehmen'))}</button>
       </div>`;
     applyCss(dlg);
     const view = $('.cr-view', dlg), img = $('img', view), frame = $('.cr-frame', dlg), slider = $('[data-zoom]', dlg), info = $('.cr-info', dlg);
@@ -82,7 +83,7 @@ export function cropImage(m, { ratio = '', only = '', save }) {
       img.style.cssText = `width:${W * st.k}px;height:${H * st.k}px;transform:translate(${st.ix}px,${st.iy}px)`;
       slider.value = Math.round(Math.log(st.k / st.kMin) / Math.log(st.kMax / st.kMin || 2) * 1000) || 0;
       const r = rect(), pw = Math.round(r.w * W), ph = Math.round(r.h * H);
-      info.textContent = `${pw} × ${ph} px` + (current(ratio) ? '' : ' · automatisch') + (pw < 1200 ? ' · Auflösung knapp für große Bildschirme' : '');
+      info.textContent = `${pw} × ${ph} px` + (current(ratio) ? '' : ' · ' + t('automatisch')) + (pw < 1200 ? ' · ' + t('Auflösung knapp für große Bildschirme') : '');
       info.classList.toggle('is-warn', pw < 1200);
       $$('[data-ratio]', dlg).forEach((b) => {
         b.setAttribute('aria-selected', String(b.dataset.ratio === ratio));

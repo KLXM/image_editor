@@ -11,6 +11,7 @@ use Redaxo\Core\Http\Response;
 use Redaxo\Core\MediaPool\Media;
 use Redaxo\Core\MediaPool\MediaPoolPermission;
 use Redaxo\Core\Security\BackendLogin;
+use Redaxo\Core\Translation\I18n;
 use Throwable;
 
 /**
@@ -26,12 +27,12 @@ final class Api extends ApiFunction
     public function execute(): Result
     {
         try {
-            $user = BackendLogin::createUser() ?? self::fail('Bitte im Backend anmelden.', 403);
+            $user = BackendLogin::createUser() ?? self::fail(I18n::rawMsg('image_editor_error_login'), 403);
             $file = Request::post('file', 'string', '');
-            $media = Media::get($file) ?? self::fail('Bild nicht gefunden.', 404);
+            $media = Media::get($file) ?? self::fail(I18n::rawMsg('image_editor_error_not_found'), 404);
             $perm = $user->getComplexPerm('media');
             if (!$perm instanceof MediaPoolPermission || !$perm->hasCategoryPerm($media->categoryId)) {
-                self::fail('Keine Berechtigung für dieses Bild.', 403);
+                self::fail(I18n::rawMsg('image_editor_error_no_permission'), 403);
             }
             $data = match (Request::post('action', 'string', 'info')) {
                 'save' => ImageEditor::save($file, json_decode(Request::post('ops', 'string', ''), true) ?? []),
@@ -39,10 +40,10 @@ final class Api extends ApiFunction
                 'adjust' => ImageEditor::saveAdjust($file, Request::post('fx', 'string', ''), json_decode(Request::post('focus', 'string', ''), true), Request::post('fit', 'string', 'cover')),
                 default => ImageEditor::info($file),
             };
-            self::send(['ok' => true, 'item' => $data]);
+            self::send(['ok' => true, 'item' => $data] + (Request::post('i18n', 'string', '') ? ['i18n' => ImageEditorAddon::texts()] : []));
         } catch (Throwable $e) {
             $code = (int) $e->getCode();
-            self::send(['ok' => false, 'error' => $e->getMessage()], $code >= 400 && $code < 600 ? $code : 400);
+            self::send(['ok' => false, 'error' => $e->getMessage()] + (Request::post('i18n', 'string', '') ? ['i18n' => ImageEditorAddon::texts()] : []), $code >= 400 && $code < 600 ? $code : 400);
         }
     }
 

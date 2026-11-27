@@ -14,6 +14,7 @@ use Redaxo\Core\MediaPool\ExtensionPoint\MediaDeleted;
 use Redaxo\Core\MediaPool\ExtensionPoint\MediaDetailSidebar;
 use Redaxo\Core\MediaPool\ExtensionPoint\MediaUpdated;
 use Redaxo\Core\MediaPool\Media;
+use Redaxo\Core\Translation\I18n;
 use Redaxo\Core\View\Asset;
 
 use function Redaxo\Core\View\escape;
@@ -60,6 +61,31 @@ final class ImageEditorAddon extends Addon
         $addon = self::instance();
         Asset::addCssFile($addon->getAssetsUrl('image-editor.css'));
         Asset::addJsFile($addon->getAssetsUrl('image-editor.js'));
+        // Texte der Oberfläche für das Skript (rex.image_editor_i18n)
+        Asset::setJsProperty('image_editor_i18n', self::texts());
+    }
+
+    /**
+     * Wörterbuch für die Oberfläche: deutscher Text → Text in der Sprache des Benutzers (Schlüssel image_editor_ui_* aus
+     * lang/de_de.lang). Das Skript und ImageEdit::t() nutzen den deutschen Text als Schlüssel und als Ersatz.
+     *
+     * @return array<string, string>
+     */
+    public static function texts(): array
+    {
+        static $cache = [];
+        $locale = I18n::getLocale();
+        if (isset($cache[$locale])) {
+            return $cache[$locale];
+        }
+        $out = [];
+        foreach (file(self::instance()->getPath('lang/de_de.lang'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+            if (preg_match('~^(image_editor_ui_\w+)\s*=\s*(.*)$~', $line, $m)) {
+                $out[trim($m[2])] = I18n::rawMsg($m[1]);
+            }
+        }
+
+        return $cache[$locale] = $out;
     }
 
     /**
@@ -92,13 +118,13 @@ final class ImageEditorAddon extends Addon
         $info = $why ? null : ImageEditor::info($file);
         $config = json_encode(['file' => $file] + self::config(), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 
-        $h = '<section class="image-editor-panel"><h3 class="image-editor-panel__title"><i class="rex-icon fa-solid fa-crop-simple" aria-hidden="true"></i> Bild bearbeiten</h3><div class="image-editor-panel__body">';
+        $h = '<section class="image-editor-panel"><h3 class="image-editor-panel__title"><i class="rex-icon fa-solid fa-crop-simple" aria-hidden="true"></i> ' . I18n::msg('image_editor_panel_title') . '</h3><div class="image-editor-panel__body">';
         if ($why) {
             return $h . '<p class="ie-help">' . escape($why) . '</p></div></section>';
         }
         $h .= '<div class="image-editor-box" data-image-editor="' . escape($config) . '">'
             . '<p class="image-editor-preview"><img src="' . escape($info['url']) . '" alt="" loading="lazy"></p>'
-            . '<p class="ie-help" data-image-editor-state>Wird geladen …</p>'
+            . '<p class="ie-help" data-image-editor-state>' . I18n::msg('image_editor_loading') . '</p>'
             . '</div>';
 
         return $h . '</div></section>';
