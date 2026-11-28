@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-beta.3 – 2026-11-28
+
+- Verlangt `klxm/meta_extras` (bisher `klxm/klxm_meta`, umbenannt; Alternativtexte unverändert).
+
 ## 1.0.0-beta.2 – 2026-11-28
 
 - **Anbindung an fluid als Dialog** (`FluidDialog` mit `#[AsFluidDialog]`, `assets/fluid-dialog.js`): Bearbeiten, Anpassen und Ausschnitt an Bildern auf der Website und in Medienfeldern; Vorschau mit Bearbeitung. Die Beschriftungen kommen jetzt aus image_editor. Ohne fluid ändert sich nichts.
