@@ -19,6 +19,12 @@ Das Original im Medienpool bleibt unverändert – gespeichert werden nur die Sc
 
 > **Kompatibel mit [fluid](https://github.com/KLXM/fluid)**, dem Bearbeiten direkt auf der Website für REDAXO 6. image_editor funktioniert auch ohne fluid. Mit [fluid plus](https://github.com/KLXM/fluid_plus) ist es eingebunden: Bilder direkt auf der Seite und in Bildfeldern bearbeiten, Ausschnitt je Format.
 
+## So sieht es aus
+
+| Werkzeuge in der Medien-Detailansicht | Bild bearbeiten |
+|---|---|
+| ![Panel „Bild bearbeiten“ neben den Feldern eines Mediums: Vorschau mit Fokuspunkt, Werkzeuge, Zuschnitte je Format](docs/screenshots/mediapool-panel.png) | ![Dialog „Bild bearbeiten“ mit Zuschneiden, Drehen, Spiegeln, Ausrichten, Entzerren und Seitenverhältnissen](docs/screenshots/editor.png) |
+
 ## Voraussetzungen und Installation
 
 - REDAXO 6 (`redaxo/core` 6.x), PHP 8.5 mit GD; Imagick ist optional (Entzerren großer Bilder schneller und genauer).
