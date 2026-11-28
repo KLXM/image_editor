@@ -154,11 +154,3 @@ image_editor_ui_display_options = fill, fit or original format
 image_editor_ui_frame_more = Frame …
 image_editor_ui_kept = the original is kept.
 image_editor_ui_always_kept = The original is always kept.
-
-# fluid (optional): dialog on the website
-image_editor_fluid_edit = Edit
-image_editor_fluid_edit_hint = Edit image in the media pool (crop, rotate …) – applies to all uses
-image_editor_fluid_adjust = Adjust
-image_editor_fluid_adjust_hint = Adjust colors and focal point in the media pool – applies to all uses
-image_editor_fluid_crop = Crop
-image_editor_fluid_crop_hint = Crop for this format in the media pool – applies to all uses

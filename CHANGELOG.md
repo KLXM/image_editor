@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-beta.4 – 2026-11-28
+
+- **Autark:** Die Anbindung an fluid (Dialog, Adapter-Skript, Texte) liegt jetzt in fluid_plus. image_editor enthält keinen Code mehr für fluid.
+
 ## 1.0.0-beta.3 – 2026-11-28
 
 - Verlangt `klxm/meta_extras` (bisher `klxm/klxm_meta`, umbenannt; Alternativtexte unverändert).
