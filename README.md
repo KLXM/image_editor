@@ -17,6 +17,8 @@ Entzerren**, dazu **Anpassen** (Effekte, Sättigung, Helligkeit, Kontrast, Schä
 ist, wenn der Fokuspunkt nicht reicht.
 Das Original im Medienpool bleibt unverändert – gespeichert werden nur die Schritte.
 
+> **Kompatibel mit [fluid](https://github.com/KLXM/fluid)**, dem Bearbeiten direkt auf der Website für REDAXO 6. image_editor funktioniert auch ohne fluid. Mit [fluid plus](https://github.com/KLXM/fluid_plus) ist es eingebunden: Bilder direkt auf der Seite und in Bildfeldern bearbeiten, Ausschnitt je Format.
+
 ## Voraussetzungen und Installation
 
 - REDAXO 6 (`redaxo/core` 6.x), PHP 8.5 mit GD; Imagick ist optional (Entzerren großer Bilder schneller und genauer).
