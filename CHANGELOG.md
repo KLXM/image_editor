@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.2 – 2026-11-28
+
+- **Anbindung an fluid als Dialog** (`FluidDialog` mit `#[AsFluidDialog]`, `assets/fluid-dialog.js`): Bearbeiten, Anpassen und Ausschnitt an Bildern auf der Website und in Medienfeldern; Vorschau mit Bearbeitung. Die Beschriftungen kommen jetzt aus image_editor. Ohne fluid ändert sich nichts.
+- Deutsch und Englisch durchgehend (Oberfläche in der Sprache der Redakteurin).
+
 ## 1.0.0-beta.1 – 2026-11-18
 
 Erste Fassung für REDAXO 6 (aus KLXM Studio, MIT).

@@ -154,3 +154,11 @@ image_editor_ui_display_options = füllen, einpassen oder Originalformat
 image_editor_ui_frame_more = Rahmen …
 image_editor_ui_kept = das Original bleibt erhalten.
 image_editor_ui_always_kept = Das Original bleibt immer erhalten.
+
+# fluid (optional): dialog on the website
+image_editor_fluid_edit = Bearbeiten
+image_editor_fluid_edit_hint = Bild im Medienpool bearbeiten (Zuschneiden, Drehen …) – gilt für alle Verwendungen
+image_editor_fluid_adjust = Anpassen
+image_editor_fluid_adjust_hint = Farben und Fokuspunkt im Medienpool anpassen – gilt für alle Verwendungen
+image_editor_fluid_crop = Ausschnitt
+image_editor_fluid_crop_hint = Zuschnitt für dieses Format im Medienpool – gilt für alle Verwendungen
