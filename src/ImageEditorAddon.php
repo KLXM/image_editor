@@ -24,14 +24,14 @@ final class ImageEditorAddon extends Addon
     #[Override]
     public function install(): void
     {
-        // Schritte der Bearbeitung je Medium (JSON) – das Original bleibt unverändert
+        // steps of the edit per medium (JSON) – the original stays unchanged
         Table::get('rex_media')->ensureColumn(new Column(ImageEditor::COLUMN, 'text', true))->alter();
     }
 
     #[Override]
     public function boot(): void
     {
-        // Original ersetzt (andere Maße) oder gelöscht: Bearbeitung passt nicht mehr
+        // original replaced (different dimensions) or deleted: the edit no longer fits
         Extension::register(MediaUpdated::class, static function (MediaUpdated $ep): void {
             $media = $ep->media;
             $orig = ImageEditor::stored($media->fileName)['orig'] ?? null;
@@ -41,13 +41,13 @@ final class ImageEditorAddon extends Addon
         });
         Extension::register(MediaDeleted::class, static fn (MediaDeleted $ep) => ImageEditor::forget($ep->media->fileName));
 
-        // Skript auf allen Seiten des Backends: die Detailansicht des Medienpools öffnet auch als Overlay über anderen Seiten
+        // script on all backend pages: the media pool detail view also opens as an overlay over other pages
         if (Core::isBackend() && Core::getUser()) {
             self::assets();
         }
         if (Core::isBackend() && str_starts_with(Request::get('page', 'string'), 'mediapool')) {
             Extension::register(MediaDetailSidebar::class, static function (MediaDetailSidebar $ep): string {
-                // Bearbeitbare Bilder: unsere Vorschau (mit Fokuspunkt) ersetzt die des Medienpools – keine doppelte Vorschau
+                // editable images: our preview (with focal point) replaces the media pool's – no duplicate preview
                 $panel = self::sidebar($ep->media->fileName);
 
                 return str_contains($panel, 'data-image-editor=') ? $panel : (string) $ep->subject . $panel;
@@ -55,19 +55,19 @@ final class ImageEditorAddon extends Addon
         }
     }
 
-    /** CSS und Skript des Editors einbinden (Backend) */
+    /** Include the editor's CSS and script (backend) */
     public static function assets(): void
     {
         $addon = self::instance();
         Asset::addCssFile($addon->getAssetsUrl('image-editor.css'));
         Asset::addJsFile($addon->getAssetsUrl('image-editor.js'));
-        // Texte der Oberfläche für das Skript (rex.image_editor_i18n)
+        // interface texts for the script (rex.image_editor_i18n)
         Asset::setJsProperty('image_editor_i18n', self::texts());
     }
 
     /**
-     * Wörterbuch für die Oberfläche: deutscher Text → Text in der Sprache des Benutzers (Schlüssel image_editor_ui_* aus
-     * lang/de_de.lang). Das Skript und ImageEdit::t() nutzen den deutschen Text als Schlüssel und als Ersatz.
+     * Dictionary for the interface: German text → text in the user's language (keys image_editor_ui_* from
+     * lang/de_de.lang). The script and ImageEdit::t() use the German text as key and as fallback.
      *
      * @return array<string, string>
      */
@@ -89,8 +89,8 @@ final class ImageEditorAddon extends Addon
     }
 
     /**
-     * Angaben für das Skript (window.ImageEditor): API-Adresse mit CSRF-Token, Stylesheet.
-     * Andere Addons (z. B. fluid) geben das per config() an ihr Skript weiter.
+     * Data for the script (window.ImageEditor): API URL with CSRF token, stylesheet.
+     * Other add-ons (e.g. fluid) pass it to their script via config().
      *
      * @return array{api: string, css: string, js: string}
      */
@@ -98,7 +98,7 @@ final class ImageEditorAddon extends Addon
     {
         $addon = self::instance();
         return [
-            // im selben Bereich aufrufen, in dem das Token entsteht: Backend (Seite Medienpool) bzw. Website (Api ist „published“)
+            // call in the same area where the token is created: backend (media pool page) or website (Api is "published")
             'api' => Core::isBackend()
                 ? Url::backendController(['page' => 'mediapool/media'] + Api::getUrlParams())
                 : Url::frontendController(Api::getUrlParams()),
@@ -107,7 +107,7 @@ final class ImageEditorAddon extends Addon
         ];
     }
 
-    /** Werkzeugleiste in der Detailansicht des Medienpools */
+    /** Toolbar in the media pool detail view */
     private static function sidebar(string $file): string
     {
         $media = Media::get($file);

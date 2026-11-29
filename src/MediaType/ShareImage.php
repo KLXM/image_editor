@@ -11,9 +11,9 @@ use Redaxo\Core\MediaManager\MediaContext;
 use Redaxo\Core\MediaManager\MediaType;
 
 /**
- * Vorschaubild für soziale Netzwerke (og:image): 1200 × 630 (1,91:1), eigener Ausschnitt im Format „40:21“ oder um den
- * Fokuspunkt, immer JPEG – Facebook & Co. beschneiden andere Seitenverhältnisse selbst, LinkedIn zeigt mit WebP keine
- * Vorschau. Deshalb ohne Formatverhandlung (NegotiatesFormat).
+ * Preview image for social networks (og:image): 1200 × 630 (1.91:1), own crop in ratio "40:21" or around the
+ * focal point, always JPEG – Facebook & co. crop other aspect ratios themselves, LinkedIn shows no preview
+ * with WebP. Hence without format negotiation (NegotiatesFormat).
  */
 #[AsMediaType('image_editor_share')]
 final readonly class ShareImage implements MediaType
@@ -33,11 +33,11 @@ final readonly class ShareImage implements MediaType
         $img = $context->image;
         [$x, $y, $w, $h] = ImageEditor::cropBox($context->filename, self::RATIO, $img->width(), $img->height());
         $img->crop($w, $h, $x, $y);
-        $img->resize(self::WIDTH, self::HEIGHT);   // genau 1200 × 630 (wie im Seitenkopf angegeben), kleine Bilder werden größer
+        $img->resize(self::WIDTH, self::HEIGHT);   // exactly 1200 × 630 (as stated in the page head), small images are upscaled
         if ('' !== $fx = ImageEditor::fx($context->filename)) {
             Adjust::apply($img, $fx);
         }
-        $img->fillTransparentAreas('ffffff');   // Transparenz auf Weiß (JPEG)
+        $img->fillTransparentAreas('ffffff');   // transparency to white (JPEG)
         $context->response->setFormat(Format::JPEG)->setQuality(85);
     }
 }

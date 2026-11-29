@@ -1,8 +1,8 @@
-/* Bild bearbeiten (Core\ImageEdit, resources/js/_imageedit.js): Werkzeugleiste im Detail-Dialog und Bildeditor.
-   Rahmen in den Farben der Verwaltung (hell/dunkel), Bildfläche immer dunkel und neutral wie beim Zuschneiden. */
+/* Image editing (Core\ImageEdit, resources/js/_imageedit.js): toolbar in the detail dialog and image editor.
+   Frame in the admin colours (light/dark), image area always dark and neutral as when cropping. */
 .ie-ico{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 
-/* Werkzeugleiste im Detail-Dialog (Mediathek → Alle Details) */
+/* Toolbar in the detail dialog (media library → all details) */
 .md-iebar{margin-top:10px}
 .ie-bar{display:flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:8px;background:var(--adm-fill)}
 .ie-bar__btn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border:0;border-radius:6px;background:none;color:var(--adm-ink);font:600 13px var(--adm-font);cursor:pointer}
@@ -40,7 +40,7 @@
 .ie-line{stroke:#FFD60A;stroke-width:2.5;stroke-dasharray:6 4}
 .ie-handles{position:absolute;inset:0}
 .ie-stage.is-before .ie-handles,.ie-stage.is-before .ie-ov{display:none}
-/* Anfasser: 32 px Trefferfläche (WCAG 2.5.8), sichtbarer Punkt 16 px */
+/* Handles: 32 px hit area (WCAG 2.5.8), visible dot 16 px */
 .ie-h{position:absolute;width:32px;height:32px;margin:-16px 0 0 -16px;padding:0;border:0;border-radius:50%;background:none;cursor:grab;touch-action:none}
 .ie-h::before{content:"";position:absolute;inset:8px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #141416,0 2px 6px rgba(0,0,0,.5)}
 .ie-stage[data-tool=perspective] .ie-h::before{background:#FFD60A}
@@ -52,7 +52,7 @@
 .ie-stage.is-horizon .ie-wrap{cursor:crosshair}
 .ie-busy{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);margin:0;padding:6px 14px;border-radius:999px;background:rgba(0,0,0,.72);color:#fff;font-weight:600;font-size:13px}
 
-/* Werkzeug-Einstellungen rechts */
+/* Tool settings on the right */
 .ie-panel{display:flex;flex-direction:column;gap:14px;padding:16px;overflow:auto;border-left:1px solid var(--adm-line)}
 .ie-panel h3{margin:0;font-size:15px}
 .ie-help{margin:0;color:var(--adm-t2);font-size:13px}
@@ -84,7 +84,7 @@
 .ie-info{color:var(--adm-t2);font-size:13px;font-variant-numeric:tabular-nums}
 .ie-spacer{flex:1}
 
-/* Tablet und schmal: Einstellungen unter dem Bild */
+/* Tablet and narrow: settings below the image */
 @media (max-width:900px){
   .ie{width:100vw;height:100dvh;border-radius:0}
   .ie-main{grid-template-columns:1fr;grid-template-rows:minmax(240px,1fr) auto}

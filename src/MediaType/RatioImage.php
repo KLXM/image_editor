@@ -12,9 +12,9 @@ use Redaxo\Core\MediaManager\NegotiatesFormat;
 use Redaxo\Core\MediaManager\NegotiatesImageFormats;
 
 /**
- * Bild in einem festen Format (16:9, 4:3 …) und einer Breite: Ausschnitt, den die Redaktion für dieses Format gewählt hat
- * (ImageEditor::saveCrop) – sonst automatisch um den Fokuspunkt. Grundlage ist die bearbeitete Fassung; danach Anpassung.
- * Name: image_editor_{a}x{b}_{breite}, z. B. image_editor_16x9_960.
+ * Image in a fixed ratio (16:9, 4:3 …) and one width: the crop the editors chose for this ratio
+ * (ImageEditor::saveCrop) – otherwise automatic around the focal point. Based on the edited version; adjustment afterwards.
+ * Name: image_editor_{a}x{b}_{width}, e.g. image_editor_16x9_960.
  */
 #[AsMediaType('image_editor_16x9_320', ratio: '16:9', maxWidth: 320)]
 #[AsMediaType('image_editor_16x9_640', ratio: '16:9', maxWidth: 640)]
@@ -78,7 +78,7 @@ final readonly class RatioImage implements MediaType, NegotiatesFormat
     {
         $ext = strtolower(pathinfo($context->filename, PATHINFO_EXTENSION));
         if (\in_array($ext, ['svg', 'gif'], true)) {
-            return;   // Vektorgrafiken und Animationen unverändert (der Rahmen schneidet per CSS)
+            return;   // vector graphics and animations unchanged (the frame crops via CSS)
         }
         ImageEditor::useEdited($context);
         $img = $context->image;

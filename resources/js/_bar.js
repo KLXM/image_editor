@@ -1,4 +1,4 @@
-/* Ersatz für Studio _bar.js: Rückfrage als gestalteter <dialog> in der Ebene (keine window.confirm) */
+/* Replacement for Studio _bar.js: confirmation as a styled <dialog> in the layer (no window.confirm) */
 import { layerBox } from './_shadow.js';
 import { t } from './_i18n.js';
 

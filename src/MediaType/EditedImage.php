@@ -12,8 +12,8 @@ use Redaxo\Core\MediaManager\NegotiatesFormat;
 use Redaxo\Core\MediaManager\NegotiatesImageFormats;
 
 /**
- * Bearbeitete Fassung (sofern vorhanden) in einer Breite, AVIF/WebP nach Browser. image_editor = volle Größe.
- * Nicht bearbeitbare Dateien (SVG, GIF …) und Bilder ohne Bearbeitung kommen unverändert bzw. nur verkleinert.
+ * Edited version (if any) in one width, AVIF/WebP by browser. image_editor = full size.
+ * Non-editable files (SVG, GIF …) and images without edits are delivered unchanged or only downscaled.
  */
 #[AsMediaType('image_editor', maxWidth: 0)]
 #[AsMediaType('image_editor_320', maxWidth: 320)]
@@ -22,7 +22,7 @@ use Redaxo\Core\MediaManager\NegotiatesImageFormats;
 #[AsMediaType('image_editor_1280', maxWidth: 1280)]
 #[AsMediaType('image_editor_1920', maxWidth: 1920)]
 #[AsMediaType('image_editor_2560', maxWidth: 2560)]
-#[AsMediaType('image_editor_base', maxWidth: 1600, adjust: false)]   // Vorschau im Dialog „Anpassen“: ohne Anpassung
+#[AsMediaType('image_editor_base', maxWidth: 1600, adjust: false)]   // preview in the "Adjust" dialog: without adjustment
 final readonly class EditedImage implements MediaType, NegotiatesFormat
 {
     use NegotiatesImageFormats;
@@ -37,16 +37,16 @@ final readonly class EditedImage implements MediaType, NegotiatesFormat
     {
         $ext = strtolower(pathinfo($context->filename, PATHINFO_EXTENSION));
         if (\in_array($ext, ['svg', 'gif'], true)) {
-            return;   // unverändert ausliefern
+            return;   // deliver unchanged
         }
         ImageEditor::useEdited($context);
         $fx = $this->adjust ? ImageEditor::fx($context->filename) : '';
         if ($this->maxWidth > 0) {
             $context->image->scaleDown(width: $this->maxWidth);
         } elseif ('' === $fx) {
-            return;   // volle Größe ohne Anpassung: Datei unverändert ausliefern lassen
+            return;   // full size without adjustment: let the file be delivered unchanged
         }
-        // Anpassen (Effekte, Sättigung …) nach dem Verkleinern – schnell und für jede Größe gleich
+        // adjust (effects, saturation …) after downscaling – fast and the same for every size
         if ('' !== $fx) {
             Adjust::apply($context->image, $fx);
         }

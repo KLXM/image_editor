@@ -1,7 +1,7 @@
 /*
- * Bild anpassen (Effekte, Sättigung, Helligkeit, Kontrast, Schärfe) und Fokuspunkt/Einpassen – Dialog für image_editor.
- * Werte wie in KLXM Studio (Core\ImageFx, Core\ImageFit); die Vorschau nutzt CSS-Filter auf der Fassung ohne Anpassung
- * (image_editor_base), der Server rechnet die Anpassung später beim Ausliefern (Adjust::apply).
+ * Adjust image (effects, saturation, brightness, contrast, sharpness) and focal point/fit – dialog for image_editor.
+ * Values as in KLXM Studio (Core\ImageFx, Core\ImageFit); the preview uses CSS filters on the version without adjustment
+ * (image_editor_base), the server applies the adjustment later on delivery (Adjust::apply).
  */
 import { layerBox, applyCss } from './_shadow.js';
 import { ask } from './_bar.js';
@@ -33,7 +33,7 @@ export function cssFilter(a) {
     a.c !== 100 ? `contrast(${a.c / 100})` : '', a.k < 0 ? `blur(${(-a.k * 0.04).toFixed(2)}px)` : ''].filter(Boolean).join(' ') || 'none';
 }
 
-/** Dialog öffnen. m = Angaben aus der API (info), save({fx, focus, fit}) → Promise<item>. Ergebnis: item oder undefined */
+/** Open the dialog. m = data from the API (info), save({fx, focus, fit}) → Promise<item>. Result: item or undefined */
 export function adjustImage(m, { save, tab = 'adjust' } = {}) {
   return new Promise((resolve) => {
     const box = layerBox();

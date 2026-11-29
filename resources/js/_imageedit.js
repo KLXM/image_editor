@@ -2,28 +2,28 @@ import { t } from './_i18n.js';
 import { layerBox } from './_shadow.js';
 import { ask } from './_bar.js';
 /*
- * Bild bearbeiten (Core\ImageEdit) – zerstörungsfrei: Zuschneiden · Drehen · Spiegeln · Ausrichten · Entzerren.
- *  - Das Original bleibt unverändert; gespeichert werden nur Parameter (media.edit_json). Der Server erzeugt daraus die
- *    bearbeitete Fassung und neue Größen (neue Adressen, Seiten-Cache wird geleert).
- *  - Reihenfolge wie in PHP: Entzerren → Spiegeln → 90°-Drehung → freie Drehung (größtes einbeschriebenes Rechteck oder
- *    Füllfarbe) → Zuschneiden. Die Vorschau rechnet dasselbe auf einer verkleinerten Kopie im <canvas>.
- *  - Bedienung: Maus, Stift, Touch (Anfasser ≥ 32 px) und Tastatur (Pfeiltasten verschieben Ecken und Ausschnitt,
- *    drehen im Werkzeug Drehen/Ausrichten um 0,1°, mit ⇧ um 1°). Keine Inline-Skripte; Positionen über element.style (CSSOM).
- *  - Pool-Dateien: Bearbeitung wirkt auf allen Websites, die das Bild nutzen (Hinweis im Dialog).
+ * Image editing (Core\ImageEdit) – non-destructive: crop · rotate · flip · straighten · perspective.
+ *  - The original stays unchanged; only parameters are stored (media.edit_json). The server creates the
+ *    edited version and new sizes from them (new URLs, page cache is cleared).
+ *  - Order as in PHP: perspective → flip → 90° rotation → free rotation (largest inscribed rectangle or
+ *    fill colour) → crop. The preview computes the same on a downscaled copy in the <canvas>.
+ *  - Input: mouse, pen, touch (handles ≥ 32 px) and keyboard (arrow keys move corners and crop,
+ *    rotate by 0.1° in the rotate/straighten tool, with ⇧ by 1°). No inline scripts; positions via element.style (CSSOM).
+ *  - Pool files: editing affects all websites that use the image (notice in the dialog).
  */
 const d = document;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const EDIT_TOOLS = ['crop', 'rotate', 'flip', 'straighten', 'perspective'];
 export const EDIT_RATIOS = ['free', '1:1', '4:3', '3:2', '16:9', '16:10', '4:5', '9:16'];
 const MAX_ANGLE = 45;
-const PREVIEW_MAX = 1600;   // längste Kante der Vorschau-Kopie
-const PERSP_MAX = 1100;     // längste Kante der entzerrten Vorschau
+const PREVIEW_MAX = 1600;   // longest edge of the preview copy
+const PERSP_MAX = 1100;     // longest edge of the perspective-corrected preview
 const IDENT = [[0, 0], [1, 0], [1, 1], [0, 1]];
 const round1 = v => Math.round(v * 10) / 10;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-// ============================================================ Rechnung (gleich wie Core\ImageEdit)
-/** Größtes achsparalleles Rechteck in einem um deg gedrehten Rechteck w×h */
+// ============================================================ Geometry (same as Core\ImageEdit)
+/** Largest axis-aligned rectangle inside a w×h rectangle rotated by deg */
 export function inscribed(w, h, deg) {
   if (w <= 0 || h <= 0) return [0, 0];
   const a = Math.abs(deg) * Math.PI / 180, sin = Math.abs(Math.sin(a)), cos = Math.abs(Math.cos(a));
@@ -40,7 +40,7 @@ export function rotatedBox(w, h, deg) {
   const a = deg * Math.PI / 180, s = Math.abs(Math.sin(a)), c = Math.abs(Math.cos(a));
   return [w * c + h * s, w * s + h * c];
 }
-/** Ausgabegröße beim Entzerren (Ecken in Pixeln: TL, TR, BR, BL) */
+/** Output size for perspective correction (corners in pixels: TL, TR, BR, BL) */
 export function perspSize(q, fit = 'edges', ratio = 0) {
   const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
   const w = Math.max(dist(q[0], q[1]), dist(q[3], q[2]));
@@ -48,7 +48,7 @@ export function perspSize(q, fit = 'edges', ratio = 0) {
   if (fit === 'image' && ratio > 0) h = w / ratio;
   return [Math.max(1, Math.round(w)), Math.max(1, Math.round(h))];
 }
-/** Projektive Abbildung from → to (je 4 Punkte), 9 Werte oder null */
+/** Projective mapping from → to (4 points each), 9 values or null */
 export function homography(from, to) {
   const A = [];
   for (let i = 0; i < 4; i++) {
@@ -81,7 +81,7 @@ function convex(p) {
   return sign > 0;
 }
 const ratioOf = r => { const [a, b] = String(r).split(':').map(Number); return a && b ? a / b : 0; };
-/** Zuschnitt in Pixeln (Seitenverhältnis exakt) */
+/** Crop in pixels (exact aspect ratio) */
 function cropRect(w, h, c) {
   let pw = Math.max(1, Math.round(c.w * w)), ph = Math.max(1, Math.round(c.h * h));
   const ar = ratioOf(c.ratio);
@@ -92,7 +92,7 @@ function cropRect(w, h, c) {
   }
   return { w: Math.min(pw, w), h: Math.min(ph, h) };
 }
-/** Maße des Ergebnisses für ein Original w×h */
+/** Result dimensions for an original w×h */
 export function outputSize(w, h, e) {
   e = e || {};
   if (e.quad) [w, h] = perspSize(e.quad.map(([x, y]) => [x * w, y * h]), e.quad_fit, w / h);
@@ -105,7 +105,7 @@ export function outputSize(w, h, e) {
   return [w, h];
 }
 
-// ============================================================ Symbole (eigene Linien-Symbole, currentColor)
+// ============================================================ Icons (own line icons, currentColor)
 const SVG = {
   crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M2 6h14a2 2 0 0 1 2 2v14"/>',
   rotate: '<path d="M20 12a8 8 0 1 1-2.6-5.9L20 8.5"/><path d="M20 3.5v5h-5"/>',
@@ -118,7 +118,7 @@ const SVG = {
 };
 const icon = k => `<svg class="ie-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${SVG[k]}</svg>`;
 const toolLabels = () => ({ crop: t('Zuschneiden'), rotate: t('Drehen'), flip: t('Spiegeln'), straighten: t('Ausrichten'), perspective: t('Entzerren') });
-/** Werkzeugleiste im Detail-Dialog der Mediathek (Buttons mit data-ie-tool) */
+/** Toolbar in the detail dialog of the media library (buttons with data-ie-tool) */
 export function editToolbar(m, ro = false) {
   if (ro) return '';
   const L = toolLabels(), why = m.editable;
@@ -126,7 +126,7 @@ export function editToolbar(m, ro = false) {
       ${EDIT_TOOLS.map(k => `<button type="button" class="ie-bar__btn" data-ie-tool="${k}"${why ? ' disabled' : ''}>${icon(k)}<span>${esc(L[k])}</span></button>`).join('')}
     </div>${why ? `<p class="f-help ie-bar__why">${esc(why)}</p>` : m.edit ? `<p class="f-help ie-bar__state"><span class="ifx-badge">${esc(t('Bearbeitet'))}</span> ${esc(editLabel(m.edit))}</p>` : ''}`;
 }
-/** Kurzbeschreibung, z. B. „Gedreht 7,5° · Zugeschnitten 16:9“ */
+/** Short description, e.g. "Gedreht 7,5° · Zugeschnitten 16:9" */
 export function editLabel(e) {
   if (!e) return '';
   const n = v => String(v).replace('.', ',');
@@ -135,7 +135,7 @@ export function editLabel(e) {
     .filter(Boolean).join(' · ');
 }
 
-// ============================================================ Zustand
+// ============================================================ State
 const fromEdit = e => ({
   quad: e?.quad ? e.quad.map(p => [...p]) : null, quad_fit: e?.quad_fit || 'edges',
   flip_h: !!e?.flip_h, flip_v: !!e?.flip_v, rot: e?.rot || 0, angle: e?.angle || 0,
@@ -158,13 +158,13 @@ function toEdit(st) {
 
 // ============================================================ Dialog
 /**
- * Bildeditor öffnen. m = Medium (JSON aus /admin/api/media/{id}), opts = { tool, save(edit) → Promise<{item}>, engine }
- * Ergebnis (Promise): gespeichertes Medium (item) oder undefined (abgebrochen).
+ * Open the image editor. m = medium (JSON from /admin/api/media/{id}), opts = { tool, save(edit) → Promise<{item}>, engine }
+ * Result (Promise): saved medium (item) or undefined (cancelled).
  */
 export function editImage(m, opts = {}) {
   return new Promise(resolve => {
     const box = layerBox();
-    box.querySelector('#ie-dlg')?.remove();   // je Aufruf ein neuer Dialog (Ereignisse hängen am Dialog)
+    box.querySelector('#ie-dlg')?.remove();   // a new dialog per call (events are bound to the dialog)
     box.insertAdjacentHTML('beforeend', '<dialog id="ie-dlg" class="ie" aria-labelledby="ie-title"></dialog>');
     const dlg = box.querySelector('#ie-dlg');
     const L = toolLabels();
@@ -207,7 +207,7 @@ export function editImage(m, opts = {}) {
     const info = $('.ie-info'), err = $('.ie-err'), busyEl = $('[data-busy]');
     const ctx = view.getContext('2d');
 
-    // ---------------------------------------------------------- Vorschau-Kopie des Originals
+    // ---------------------------------------------------------- Preview copy of the original
     const base = d.createElement('canvas');
     let baseData = null, pCache = { key: '', canvas: null }, loaded = false;
     const img = new Image();
@@ -225,7 +225,7 @@ export function editImage(m, opts = {}) {
     img.onerror = () => { busyEl.textContent = t('Bild konnte nicht geladen werden.'); };
     img.src = m.original || m.url;
 
-    /** Entzerrte Vorschau (zwischengespeichert je Ecken und Größenart) */
+    /** Perspective-corrected preview (cached per corners and size mode) */
     function persp() {
       if (isIdent(st.quad)) return base;
       const key = JSON.stringify([st.quad, st.quad_fit]);
@@ -260,7 +260,7 @@ export function editImage(m, opts = {}) {
       pCache = { key, canvas: c };
       return c;
     }
-    /** Maße nach Spiegeln/Drehen: full = ganzes gedrehtes Bild (Drehen/Ausrichten), sonst Ergebnis vor dem Zuschnitt */
+    /** Dimensions after flip/rotate: full = whole rotated image (rotate/straighten), otherwise result before cropping */
     function geo(full) {
       const src = persp();
       let rw = src.width, rh = src.height;
@@ -284,7 +284,7 @@ export function editImage(m, opts = {}) {
       ctx.drawImage(g.src, -g.src.width / 2, -g.src.height / 2);
       ctx.restore();
     }
-    /** Anzeigegröße: Bild einpassen, Platz für Anfasser lassen */
+    /** Display size: fit the image, leave room for handles */
     function fit(w, h) {
       const pad = 28, aw = Math.max(80, stage.clientWidth - pad * 2), ah = Math.max(80, stage.clientHeight - pad * 2);
       const s = Math.min(aw / w, ah / h, 2);
@@ -296,12 +296,12 @@ export function editImage(m, opts = {}) {
       return { cw, ch };
     }
 
-    // ---------------------------------------------------------- Zeichnen
+    // ---------------------------------------------------------- Drawing
     let raf = 0;
     const schedule = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); };
-    let V = { cw: 1, ch: 1 };   // aktuelle Anzeigegröße (CSS-Pixel)
+    let V = { cw: 1, ch: 1 };   // current display size (CSS pixels)
     function render() {
-      if (!loaded) return;   // <canvas> ist ohne Bild 300 × 150 groß – erst nach dem Laden zeichnen
+      if (!loaded) return;   // without an image a <canvas> is 300 × 150 – only draw after loading
       stage.dataset.tool = tool;
       stage.classList.toggle('is-before', before);
       stage.classList.toggle('is-horizon', !!horizon);
@@ -319,7 +319,7 @@ export function editImage(m, opts = {}) {
         const pts = q.map(p => p.join(',')).join(' ');
         svg += `<path class="ie-dim" fill-rule="evenodd" d="M0 0H${V.cw}V${V.ch}H0Z M${q.map(p => p.join(' ')).join(' L')}Z"/>`;
         svg += `<polygon class="ie-quad" points="${pts}"/>`;
-        // Hilfslinien im Viereck (Drittel), damit Kanten leichter anliegen
+        // guide lines in the quad (thirds) so edges are easier to align
         for (const f of [1 / 3, 2 / 3]) {
           const l = (a, b) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
           const [p1, p2, p3, p4] = [l(q[0], q[1]), l(q[3], q[2]), l(q[0], q[3]), l(q[1], q[2])];
@@ -386,7 +386,7 @@ export function editImage(m, opts = {}) {
       if (s) { const [w, h] = outputSize(O.w, O.h, { quad: toEdit(st)?.quad, quad_fit: st.quad_fit }); s.textContent = `${w} × ${h} px`; }
     }
 
-    // ---------------------------------------------------------- Werkzeuge (rechts)
+    // ---------------------------------------------------------- Tools (right)
     const reset = (label, what) => `<button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-reset="${what}">${esc(label)}</button>`;
     const angleCtl = () => `<div class="ie-range">
         <label for="ie-angle">${esc(t('Winkel'))}</label><output id="ie-angle-o" for="ie-angle"></output>
@@ -450,7 +450,7 @@ export function editImage(m, opts = {}) {
     }
     const setAngle = v => { st.angle = clamp(round1(v), -MAX_ANGLE, MAX_ANGLE); syncPanel(); schedule(); };
 
-    // Spiegeln/Drehen so umrechnen, dass die gespeicherte Reihenfolge (Spiegeln → 90° → Winkel) gleich bleibt
+    // convert flip/rotate so the stored order (flip → 90° → angle) stays the same
     function flip(axis) {
       if (axis === 'h') st.flip_h = !st.flip_h; else st.flip_v = !st.flip_v;
       st.rot = (360 - st.rot) % 360;
@@ -463,7 +463,7 @@ export function editImage(m, opts = {}) {
       if (c) st.crop = dir > 0 ? { x: 1 - c.y - c.h, y: c.x, w: c.h, h: c.w } : { x: c.y, y: 1 - c.x - c.w, w: c.h, h: c.w };
       if (st.ratio !== 'free') { const [a, b] = st.ratio.split(':'); st.ratio = EDIT_RATIOS.includes(`${b}:${a}`) ? `${b}:${a}` : 'free'; }
     }
-    /** Größter Ausschnitt im Verhältnis r um die Mitte des aktuellen Ausschnitts */
+    /** Largest crop with ratio r around the centre of the current crop */
     function applyRatio(r) {
       st.ratio = r;
       const ar = ratioOf(r);
@@ -475,10 +475,10 @@ export function editImage(m, opts = {}) {
       st.crop = { w, h, x: clamp(cx - w / 2, 0, 1 - w), y: clamp(cy - h / 2, 0, 1 - h) };
       syncPanel(); schedule();
     }
-    /** Ausschnitt an einer Ecke ändern (i = 0…3), Seitenverhältnis einhalten */
+    /** Change the crop at a corner (i = 0…3), keeping the aspect ratio */
     function resizeCrop(i, px, py) {
       const c = st.crop || { x: 0, y: 0, w: 1, h: 1 };
-      const ox = i === 0 || i === 3 ? c.x + c.w : c.x, oy = i < 2 ? c.y + c.h : c.y;   // gegenüberliegende Ecke
+      const ox = i === 0 || i === 3 ? c.x + c.w : c.x, oy = i < 2 ? c.y + c.h : c.y;   // opposite corner
       const g = geo(false), ar = ratioOf(st.ratio), min = 0.04;
       let w = Math.abs(clamp(px, 0, 1) - ox), h = Math.abs(clamp(py, 0, 1) - oy);
       const maxW = i === 0 || i === 3 ? ox : 1 - ox, maxH = i < 2 ? oy : 1 - oy;
@@ -495,7 +495,7 @@ export function editImage(m, opts = {}) {
       if (convex(q)) st.quad = q;
     }
 
-    // ---------------------------------------------------------- Zeiger (Maus, Stift, Touch)
+    // ---------------------------------------------------------- Pointer (mouse, pen, touch)
     const rel = e => { const r = wrap.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
     let drag = null;
     wrap.addEventListener('pointerdown', e => {
@@ -534,7 +534,7 @@ export function editImage(m, opts = {}) {
         if (Math.hypot(dx, dy) >= 20) {
           let deg = Math.atan2(dy, dx) * 180 / Math.PI;
           if (deg > 90) deg -= 180; else if (deg <= -90) deg += 180;
-          if (Math.abs(deg) > 45) deg = deg > 0 ? deg - 90 : deg + 90;   // senkrechte Kante
+          if (Math.abs(deg) > 45) deg = deg > 0 ? deg - 90 : deg + 90;   // vertical edge
           setAngle(st.angle - deg);
           info.textContent = t('Winkel aus der Linie: {deg}°', { deg: String(round1(st.angle)).replace('.', ',') });
         }
@@ -548,7 +548,7 @@ export function editImage(m, opts = {}) {
     wrap.addEventListener('pointerup', up);
     wrap.addEventListener('pointercancel', up);
 
-    // ---------------------------------------------------------- Tastatur
+    // ---------------------------------------------------------- Keyboard
     dlg.addEventListener('keydown', e => {
       const map = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
       const tab = e.target.closest?.('[role=tab]');
@@ -577,7 +577,7 @@ export function editImage(m, opts = {}) {
         render();
         return;
       }
-      // Drehen/Ausrichten: Pfeiltasten im Bild ändern den Winkel
+      // rotate/straighten: arrow keys in the image change the angle
       if ((e.target === stage || e.target === wrap) && (tool === 'rotate' || tool === 'straighten') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         e.preventDefault();
         gridUntil = Date.now() + 900;
@@ -588,7 +588,7 @@ export function editImage(m, opts = {}) {
     stage.tabIndex = 0;
     stage.setAttribute('aria-label', t('Bildfläche – im Werkzeug Drehen und Ausrichten ändern die Pfeiltasten den Winkel'));
 
-    // ---------------------------------------------------------- Bedienelemente
+    // ---------------------------------------------------------- Controls
     dlg.addEventListener('click', async e => {
       const b = e.target.closest('button');
       if (!b || b.disabled) return;

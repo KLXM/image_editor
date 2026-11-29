@@ -22,8 +22,7 @@ verlangt `redaxo/core` ^6, `ext-gd` und `klxm/meta_extras` (Alt-Texte). Unabhän
   AddOn-Namen.
 - Texte nur über `lang/de_de.lang` und `lang/en_gb.lang` (beide pflegen; Oberfläche `image_editor_ui_*`). Oberfläche
   in der Sprache der Redaktion, Besuchertexte in der Sprache der Seite, Konsole und Maschinenausgaben englisch.
-- Code-Kommentare sind hier bisher deutsch (aus KLXM Studio übernommen); Commit-Texte englisch (`fix: …`,
-  `docs: …`); `CHANGELOG.md` und README deutsch.
+- Code-Kommentare und Commit-Texte englisch (`fix: …`, `docs: …`); `CHANGELOG.md` und Doku (README) deutsch.
 - Backend nur mit Komponenten und Styles des Cores; alle KLXM-AddOns einheitlich aufgebaut.
 - Redaktion arbeitet auf der Website (fluid); Medien sind die Ausnahme und bleiben im Medienpool.
 - CSP: keine Inline-Skripte, keine `style`-Attribute im Frontend-HTML (dynamische Werte per `data-css`/CSSOM).

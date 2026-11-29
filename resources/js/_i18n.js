@@ -1,9 +1,9 @@
 /*
- * Übersetzungen der Oberfläche: t('Speichern'), t('{n} Einträge', { n: 3 }) – der deutsche Text ist der Schlüssel und
- * zugleich der Ersatz, wenn keine Übersetzung vorliegt. Das Wörterbuch (deutscher Text → Text in der Sprache des
- * Benutzers) baut ImageEditorAddon::texts() aus lang/*.lang. Quellen: ImageEditor.setTexts(dict), im Backend
- * rex.image_editor_i18n, <script type="application/json" id="image-editor-i18n"> bzw. id="cms-i18n" (KLXM Studio),
- * sonst die erste Antwort der API (Parameter i18n=1).
+ * Interface translations: t('Speichern'), t('{n} Einträge', { n: 3 }) – the German text is the key and
+ * also the fallback if no translation exists. The dictionary (German text → text in the user's
+ * language) is built by ImageEditorAddon::texts() from lang/*.lang. Sources: ImageEditor.setTexts(dict), in the backend
+ * rex.image_editor_i18n, <script type="application/json" id="image-editor-i18n"> or id="cms-i18n" (KLXM Studio),
+ * otherwise the first API response (parameter i18n=1).
  */
 let dict = null;
 let given = false;

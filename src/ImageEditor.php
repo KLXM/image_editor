@@ -25,26 +25,26 @@ use const JSON_UNESCAPED_SLASHES;
 use const PATHINFO_EXTENSION;
 
 /**
- * Bilder zerstörungsfrei bearbeiten: Zuschneiden, Drehen, Spiegeln, Ausrichten, Entzerren (Rechnung: ImageEdit, aus KLXM Studio).
+ * Non-destructive image editing: crop, rotate, flip, straighten, perspective (geometry: ImageEdit, from KLXM Studio).
  *
- *  - Das Original im Medienpool bleibt unverändert. Gespeichert werden nur die Schritte (Spalte rex_media.image_editor,
- *    JSON {"ops": {…}, "orig": {"w","h"}, "at": Zeitstempel}). Daraus entsteht eine bearbeitete Fassung im Datenordner des
- *    Addons (data/addons/image_editor/master/{datei}.jpg|png) – nicht öffentlich.
- *  - Ausgabe über den Media Manager: Typen image_editor (volle Größe) und image_editor_{breite} (320 … 2560, AVIF/WebP
- *    nach Browser) nutzen die bearbeitete Fassung. Eigene Typen im Projekt: ImageEditor::useEdited($context) am Anfang von
- *    process() – dann gilt die Bearbeitung auch dort.
- *  - Andere Addons: ImageEditor::url($datei, $breite) und ::srcset($datei) liefern die Adressen (mit Zeitstempel der
- *    Bearbeitung, damit Browser nach dem Speichern die neue Fassung laden).
+ *  - The original in the media pool stays unchanged. Only the steps are stored (column rex_media.image_editor,
+ *    JSON {"ops": {…}, "orig": {"w","h"}, "at": timestamp}). From them an edited version is created in the add-on's
+ *    data folder (data/addons/image_editor/master/{file}.jpg|png) – not public.
+ *  - Output via the Media Manager: types image_editor (full size) and image_editor_{width} (320 … 2560, AVIF/WebP
+ *    by browser) use the edited version. Custom types in the project: ImageEditor::useEdited($context) at the start of
+ *    process() – then the edit applies there too.
+ *  - Other add-ons: ImageEditor::url($file, $width) and ::srcset($file) return the URLs (with the edit's timestamp,
+ *    so browsers load the new version after saving).
  */
 final class ImageEditor
 {
     public const string COLUMN = 'image_editor';
-    /** Breiten der Media-Manager-Typen image_editor_{w} */
+    /** Widths of the Media Manager types image_editor_{w} */
     public const array WIDTHS = [320, 640, 960, 1280, 1920, 2560];
-    /** Bildformate mit eigenem Ausschnitt (Media-Manager-Typen image_editor_{a}x{b}_{w}, MediaType\RatioImage) */
+    /** Aspect ratios with their own crop (Media Manager types image_editor_{a}x{b}_{w}, MediaType\RatioImage) */
     public const array RATIOS = ['16:9', '16:10', '21:9', '3:2', '4:3', '1:1', '4:5', '3:4'];
 
-    /** @return array<string, mixed> gespeicherte Angaben ({ops, orig, at}) */
+    /** @return array<string, mixed> stored data ({ops, orig, at}) */
     public static function stored(string $file): array
     {
         $row = Sql::factory()->getArray('SELECT ' . self::COLUMN . ' AS e FROM rex_media WHERE filename = ?', [$file]);
@@ -53,7 +53,7 @@ final class ImageEditor
         return is_array($e) ? $e : [];
     }
 
-    /** @return array<string, mixed> Schritte der Bearbeitung ([] = keine) */
+    /** @return array<string, mixed> steps of the edit ([] = none) */
     public static function ops(string $file): array
     {
         return ImageEdit::normalize(self::stored($file)['ops'] ?? []) ?? [];
@@ -64,7 +64,7 @@ final class ImageEditor
         return [] !== self::ops($file) && null !== self::master($file);
     }
 
-    /** Pfad der bearbeiteten Fassung oder null */
+    /** Path of the edited version or null */
     public static function master(string $file): ?string
     {
         foreach (['jpg', 'png'] as $ext) {
@@ -77,13 +77,13 @@ final class ImageEditor
         return null;
     }
 
-    /** Hinweis, warum ein Medium nicht bearbeitet werden kann – oder null */
+    /** Notice why a medium cannot be edited – or null */
     public static function editable(Media $media): ?string
     {
         return ImageEdit::editable(['mime' => (string) $media->type, 'original_name' => $media->fileName]);
     }
 
-    /** Media-Manager-Typ: Quelle auf die bearbeitete Fassung umstellen (für eigene Typen im Projekt) */
+    /** Media Manager type: switch the source to the edited version (for custom types in the project) */
     public static function useEdited(MediaContext $context): void
     {
         if ($master = self::master($context->filename)) {
@@ -92,8 +92,8 @@ final class ImageEditor
     }
 
     /**
-     * Adresse in einer Breite (Media-Manager-Typ image_editor_{w}; 0 = volle Größe). Mit $ratio (z. B. '16:9'): Bild in
-     * diesem Format – eigener Ausschnitt, sonst um den Fokuspunkt (image_editor_{a}x{b}_{w}).
+     * URL in a width (Media Manager type image_editor_{w}; 0 = full size). With $ratio (e.g. '16:9'): image in
+     * that ratio – own crop, otherwise around the focal point (image_editor_{a}x{b}_{w}).
      */
     public static function url(string $file, int $width = 1280, ?string $ratio = null): string
     {
@@ -119,8 +119,8 @@ final class ImageEditor
     }
 
     /**
-     * Vorschaubild für soziale Netzwerke (og:image): 1200 × 630 als JPEG, Ausschnitt um den Fokuspunkt (MediaType\ShareImage).
-     * null für Dateien ohne Bildwerkzeuge (SVG, GIF, Video …).
+     * Preview image for social networks (og:image): 1200 × 630 as JPEG, crop around the focal point (MediaType\ShareImage).
+     * null for files without image tools (SVG, GIF, video …).
      */
     public static function shareUrl(string $file): ?string
     {
@@ -148,13 +148,13 @@ final class ImageEditor
         return MediaManager::getUrl('image_editor_backdrop', $file, max($at, $media->updateDate));
     }
 
-    /** srcset über alle Breiten (bis zur Breite der bearbeiteten Fassung bzw. des Ausschnitts) */
+    /** srcset over all widths (up to the width of the edited version or the crop) */
     public static function srcset(string $file, ?string $ratio = null): string
     {
         [$w] = self::size($file, $ratio);
         $out = [];
-        // Stufen bis zur Quellbreite; die nächstgrößere Stufe liefert die Quelle selbst (nie vergrößert) und steht mit der
-        // tatsächlichen Breite im srcset – so ist auch die volle Auflösung erreichbar und jeder Descriptor stimmt
+        // steps up to the source width; the next larger step delivers the source itself (never upscaled) and is listed with its
+        // actual width in the srcset – so full resolution is reachable and every descriptor is correct
         foreach (self::WIDTHS as $width) {
             $out[] = self::url($file, $width, $ratio) . ' ' . min($width, $w ?: $width) . 'w';
             if ($w > 0 && $width >= $w) {
@@ -165,7 +165,7 @@ final class ImageEditor
         return implode(', ', $out);
     }
 
-    /** @return array{int, int} Breite und Höhe der Ausgabe (bearbeitet oder Original; mit $ratio: des Ausschnitts) */
+    /** @return array{int, int} width and height of the output (edited or original; with $ratio: of the crop) */
     public static function size(string $file, ?string $ratio = null): array
     {
         $media = Media::get($file);
@@ -185,7 +185,7 @@ final class ImageEditor
         return $size;
     }
 
-    /** @return array<string, array{x: float, y: float, w: float, h: float}> eigene Ausschnitte je Format (Anteile 0–1) */
+    /** @return array<string, array{x: float, y: float, w: float, h: float}> own crops per ratio (fractions 0–1) */
     public static function crops(string $file): array
     {
         $c = self::stored($file)['crops'] ?? [];
@@ -194,10 +194,10 @@ final class ImageEditor
     }
 
     /**
-     * Ausschnitt in Pixeln für ein Format auf einem Bild der Größe $W × $H: eigener Ausschnitt (genau im Seitenverhältnis),
-     * sonst so groß wie möglich um den Fokuspunkt.
+     * Crop in pixels for a ratio on an image of size $W × $H: own crop (exactly in the aspect ratio),
+     * otherwise as large as possible around the focal point.
      *
-     * @return array{int, int, int, int} x, y, Breite, Höhe
+     * @return array{int, int, int, int} x, y, width, height
      */
     public static function cropBox(string $file, string $ratio, int $W, int $H): array
     {
@@ -216,7 +216,7 @@ final class ImageEditor
 
             return [max(0, $x), max(0, $y), min($w, $W), min($h, $H)];
         }
-        // automatisch: größtes Rechteck im Format, Mitte möglichst auf dem Fokuspunkt
+        // automatic: largest rectangle in the ratio, centre as close to the focal point as possible
         $w = $W;
         $h = (int) round($W / $ar);
         if ($h > $H) {
@@ -231,10 +231,10 @@ final class ImageEditor
     }
 
     /**
-     * Ausschnitt für ein Format festlegen ($rect = Anteile x, y, w, h zwischen 0 und 1 auf der bearbeiteten Fassung) oder
-     * mit null entfernen (wieder automatisch um den Fokuspunkt).
+     * Set the crop for a ratio ($rect = fractions x, y, w, h between 0 and 1 on the edited version) or
+     * remove it with null (back to automatic around the focal point).
      *
-     * @return array<string, mixed> Angaben für den Editor (info())
+     * @return array<string, mixed> data for the editor (info())
      */
     public static function saveCrop(string $file, string $ratio, mixed $rect): array
     {
@@ -265,9 +265,9 @@ final class ImageEditor
     }
 
     /**
-     * Bearbeitung speichern (leer = zurück zum Original) und die bearbeitete Fassung erzeugen.
+     * Save the edit (empty = back to the original) and create the edited version.
      *
-     * @return array<string, mixed> Angaben für den Editor (info())
+     * @return array<string, mixed> data for the editor (info())
      */
     public static function save(string $file, mixed $ops): array
     {
@@ -283,7 +283,7 @@ final class ImageEditor
         foreach (['jpg', 'png'] as $ext) {
             @unlink(Path::addonData('image_editor', 'master/' . $file . '.' . $ext));
         }
-        // Ausschnitte je Format gelten für die bisherige Fassung – nur behalten, wenn sich an ihr nichts ändert
+        // crops per ratio apply to the previous version – keep them only if it does not change
         $keep = array_intersect_key(self::stored($file), array_flip($clean == self::ops($file) ? ['fx', 'focus', 'fit', 'crops'] : ['fx', 'focus', 'fit']));
         $stored = null;
         if ([] !== $clean) {
@@ -292,7 +292,7 @@ final class ImageEditor
             if (!$img instanceof GdImage) {
                 throw new RuntimeException(I18n::rawMsg('image_editor_error_open'));
             }
-            // EXIF-Ausrichtung (Fotos vom Telefon) vor den Schritten anwenden – wie beim Hochladen in Studio
+            // apply EXIF orientation (phone photos) before the steps – as on upload in Studio
             if ('image/jpeg' === $media->type && function_exists('exif_read_data')) {
                 $exif = @exif_read_data($src);
                 $img = ImageEdit::orient($img, (int) ($exif['Orientation'] ?? 1));
@@ -315,9 +315,9 @@ final class ImageEditor
     }
 
     /**
-     * Anpassen (Effekte, Sättigung, Helligkeit, Kontrast, Schärfe), Fokuspunkt und Einpassen speichern.
+     * Save adjustment (effects, saturation, brightness, contrast, sharpness), focal point and fit.
      *
-     * @return array<string, mixed> Angaben für den Editor (info())
+     * @return array<string, mixed> data for the editor (info())
      */
     public static function saveAdjust(string $file, mixed $fx, mixed $focus, mixed $fit): array
     {
@@ -347,7 +347,7 @@ final class ImageEditor
         return self::info($file);
     }
 
-    /** Angaben speichern (leer = Spalte leeren), Cache des Media Managers leeren */
+    /** Save data (empty = clear the column), clear the Media Manager cache */
     private static function store(string $file, array $data): void
     {
         $data = array_filter($data, static fn ($v) => null !== $v && [] !== $v && '' !== $v);
@@ -359,13 +359,13 @@ final class ImageEditor
         Media::clearInstances($file);
     }
 
-    /** Anpassung (kanonisch, '' = keine) */
+    /** Adjustment (canonical, '' = none) */
     public static function fx(string $file): string
     {
         return Adjust::normalize(self::stored($file)['fx'] ?? '') ?? '';
     }
 
-    /** Fokuspunkt und Einpassen für die Ausgabe: style-Angaben für <img> (object-position/-fit) – leer = Standard des Kits. */
+    /** Focal point and fit for output: style values for <img> (object-position/-fit) – empty = the kit's default. */
     public static function imgStyle(string $file): string
     {
         $d = self::stored($file);
@@ -381,7 +381,7 @@ final class ImageEditor
     }
 
     /**
-     * Angaben für den Editor-Dialog (Format wie in KLXM Studio: url/original, Maße, edit …).
+     * Data for the editor dialog (format as in KLXM Studio: url/original, dimensions, edit …).
      *
      * @return array<string, mixed>
      */
@@ -408,7 +408,7 @@ final class ImageEditor
             'fit' => Adjust::fit(self::stored($file)['fit'] ?? ''),
             'crops' => self::crops($file),
             'ratios' => self::RATIOS,
-            // Vorschau je Format (Medienpool: „Zuschnitte je Format“)
+            // preview per ratio (media pool: "crops per ratio")
             'thumbs' => array_combine(self::RATIOS, array_map(static fn (string $r) => self::url($file, 320, $r), self::RATIOS)),
             'presets' => Adjust::presets(),
             'editable' => self::editable($media),
@@ -416,7 +416,7 @@ final class ImageEditor
         ];
     }
 
-    /** Bearbeitung entfernen, wenn das Original im Medienpool ersetzt oder gelöscht wird */
+    /** Remove the edit when the original in the media pool is replaced or deleted */
     public static function forget(string $file): void
     {
         foreach (['jpg', 'png'] as $ext) {
@@ -425,17 +425,17 @@ final class ImageEditor
         Sql::factory()->setQuery('UPDATE rex_media SET ' . self::COLUMN . ' = NULL WHERE filename = ?', [$file]);
     }
 
-    // ------------------------------------------------------------------ Ausgabe in Templates und Modulen
+    // ------------------------------------------------------------------ Output in templates and modules
 
     /**
-     * <img> mit bearbeiteter Fassung und srcset, optional in einem Format (eigener Ausschnitt bzw. Fokuspunkt).
-     * AVIF/WebP wählt der Media Manager des Cores je nach Browser.
+     * <img> with edited version and srcset, optionally in a ratio (own crop or focal point).
+     * AVIF/WebP is chosen by the core's Media Manager depending on the browser.
      *
      *     echo ImageEditor::img($file, '(min-width: 1200px) 600px, 100vw', '16:9');
      *     echo ImageEditor::img($file, '100vw', '21:9', ['class' => 'hero', 'priority' => true]);
      *
-     * $attrs: weitere Attribute; 'alt' überschreibt den Alt-Text des Medienpools (meta_extras: je Sprache, dekorativ = leer), 'priority' => true
-     * für das wichtigste Bild der Seite (loading="eager" fetchpriority="high" statt lazy).
+     * $attrs: further attributes; 'alt' overrides the media pool alt text (meta_extras: per language, decorative = empty), 'priority' => true
+     * for the most important image of the page (loading="eager" fetchpriority="high" instead of lazy).
      *
      * @param array<string, string|bool> $attrs
      */
@@ -451,7 +451,7 @@ final class ImageEditor
         }
         $ratio = null !== $ratio && in_array($ratio, self::RATIOS, true) ? $ratio : null;
         [$w, $h] = self::size($file, $ratio);
-        // Fokuspunkt/Einpassen ohne style-Attribut (Content-Security-Policy): Klasse plus <style nonce> direkt davor
+        // focal point/fit without style attribute (Content Security Policy): class plus <style nonce> right before it
         $css = '';
         if (null === $ratio && '' !== ($style = self::imgStyle($file))) {
             $class = 'ie-' . substr(md5($style), 0, 10);
@@ -465,12 +465,12 @@ final class ImageEditor
     }
 
     /**
-     * <picture> mit anderem Format je Bildschirmbreite (Art Direction); jedes Format hat seinen eigenen Ausschnitt.
+     * <picture> with a different ratio per screen width (art direction); each ratio has its own crop.
      *
      *     echo ImageEditor::picture($file, '16:9', ['(max-width: 639px)' => '4:5'], '100vw');
      *
-     * @param array<string, string> $sources Media Query => Format (Reihenfolge = Reihenfolge im Markup)
-     * @param array<string, string|bool> $attrs wie img()
+     * @param array<string, string> $sources media query => ratio (order = order in the markup)
+     * @param array<string, string|bool> $attrs like img()
      */
     public static function picture(string $file, string $ratio, array $sources, string $sizes = '100vw', array $attrs = []): string
     {
@@ -491,8 +491,8 @@ final class ImageEditor
     }
 
     /**
-     * Alt-Text (Medienpool, je Sprache), Laden und Dekodieren. Ohne Alt-Text: alt="" role="presentation" – der Titel ist
-     * kein Alt-Text.
+     * Alt text (media pool, per language), loading and decoding. Without alt text: alt="" role="presentation" – the title is
+     * not an alt text.
      *
      * @param array<string, string|bool> $attrs
      * @return array<string, string>
@@ -502,7 +502,7 @@ final class ImageEditor
         $priority = !empty($attrs['priority']);
         unset($attrs['priority']);
         if (!array_key_exists('alt', $attrs)) {
-            // Regel von meta_extras: Alternativtext je Sprache, dekorativ = alt="", sonst Titel
+            // meta_extras rule: alt text per language, decorative = alt="", otherwise title
             $attrs['alt'] = Alt::attribute($media);
         }
         $attrs += $priority ? ['loading' => 'eager', 'fetchpriority' => 'high'] : ['loading' => 'lazy'];

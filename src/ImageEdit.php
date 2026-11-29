@@ -4,42 +4,42 @@ declare(strict_types=1);
 namespace Klxm\ImageEditor;
 
 /**
- * Rechnung und Bildoperationen aus KLXM Studio (Core\ImageEdit, MIT) – für REDAXO angepasst (ohne app()/Media).
+ * Geometry and image operations from KLXM Studio (Core\ImageEdit, MIT) – adapted for REDAXO (without app()/Media).
  *
- * Bild bearbeiten – zerstörungsfrei: Entzerren, Spiegeln, Drehen (90°-Schritte und frei), Ausrichten, Zuschneiden.
+ * Image editing – non-destructive: perspective, flip, rotate (90° steps and free), straighten, crop.
  *
- *  - Das Original bleibt unverändert. Die Bearbeitung steht als Parameter in media.edit_json und wird beim Erzeugen der
- *    Größen angewendet (Media::setEdit()): bearbeitete Fassung als {Medienordner}/cache/{zufall}-e.{jpg|png}, daraus die
- *    WebP/AVIF-Größen mit neuem Zufallsnamen (neue Adressen = kein alter Browser- oder Seiten-Cache).
- *  - Reihenfolge (OPS): EXIF-Ausrichtung (schon beim Hochladen, Media::orient) → Entzerren → Spiegeln → 90°-Drehung →
- *    freie Drehung (Zuschnitt aufs größte einbeschriebene Rechteck oder Hintergrundfarbe) → Zuschneiden → Größen →
- *    CSS-Anpassung (Core\ImageFx) wie bisher. Dieselbe Rechnung steckt in resources/js/_imageedit.js (Vorschau).
- *  - Entzerren mit Imagick (distortImage, DISTORTION_PERSPECTIVE), sonst GD mit eigener Projektion (bilinear, begrenzt
- *    auf EDIT_GD_MAX px und ein Zeitlimit). Drehen, Spiegeln und Zuschneiden immer mit GD.
- *  - Speicherformat (kanonisch, normalize()):
- *      quad     [[x,y] ×4] – Ecken oben links, oben rechts, unten rechts, unten links als Anteile (0–1) des Originals
- *      quad_fit „edges“ (Größe aus den Kantenlängen, Standard) | „image“ (Seitenverhältnis des Originals)
+ *  - The original stays unchanged. The edit is stored as parameters in media.edit_json and applied when generating the
+ *    sizes (Media::setEdit()): edited version as {media folder}/cache/{random}-e.{jpg|png}, from it the
+ *    WebP/AVIF sizes with a new random name (new URLs = no stale browser or page cache).
+ *  - Order (OPS): EXIF orientation (already on upload, Media::orient) → perspective → flip → 90° rotation →
+ *    free rotation (crop to the largest inscribed rectangle or background colour) → crop → sizes →
+ *    CSS adjustment (Core\ImageFx) as before. The same geometry is in resources/js/_imageedit.js (preview).
+ *  - Perspective with Imagick (distortImage, DISTORTION_PERSPECTIVE), otherwise GD with its own projection (bilinear, limited
+ *    to EDIT_GD_MAX px and a time limit). Rotate, flip and crop always with GD.
+ *  - Storage format (canonical, normalize()):
+ *      quad     [[x,y] ×4] – corners top left, top right, bottom right, bottom left as fractions (0–1) of the original
+ *      quad_fit "edges" (size from the edge lengths, default) | "image" (aspect ratio of the original)
  *      flip_h, flip_v  true
- *      rot      90 | 180 | 270 (im Uhrzeigersinn)
- *      angle    −45 … 45 (0,1°-Schritte, im Uhrzeigersinn)
- *      fill     „#rrggbb“ – Ecken füllen statt beschneiden
- *      crop     {x, y, w, h (Anteile des gedrehten Bildes), ratio („free“ oder z. B. „16:9“)}
- *    Leer ([]) = keine Bearbeitung. Die Spalte speichert zusätzlich Originalmaße und die bearbeitete Fassung
+ *      rot      90 | 180 | 270 (clockwise)
+ *      angle    −45 … 45 (0.1° steps, clockwise)
+ *      fill     "#rrggbb" – fill corners instead of cropping
+ *      crop     {x, y, w, h (fractions of the rotated image), ratio ("free" or e.g. "16:9")}
+ *    Empty ([]) = no edit. The column additionally stores original dimensions and the edited version
  *    ({"ops": {…}, "orig": {"w", "h"}, "master": "cache/…-e.jpg"}).
- *  - Nicht bearbeitbar: SVG, GIF (Animation), Videos und andere Dateien (editable()).
+ *  - Not editable: SVG, GIF (animation), videos and other files (editable()).
  */
 final class ImageEdit
 {
-    /** Reihenfolge der Schritte (Selbsttest, Entwicklerhandbuch) */
+    /** Order of the steps (self-test, developer guide) */
     public const OPS = ['exif', 'perspective', 'flip', 'rotate90', 'rotate', 'crop', 'sizes', 'fx'];
     public const MAX_ANGLE = 45.0;
-    /** Seitenverhältnisse des Zuschneiden-Werkzeugs */
+    /** Aspect ratios of the crop tool */
     public const RATIOS = ['free', '1:1', '4:3', '3:2', '16:9', '16:10', '4:5', '9:16'];
-    /** Längste Kante der Arbeitskopie (Original ist höchstens 3200 px) und des GD-Entzerrens */
+    /** Longest edge of the working copy (original is at most 3200 px) and of GD perspective correction */
     public const EDIT_MAX = 3200;
     public const EDIT_GD_MAX = 2400;
 
-    /** Texte (Übersetzung über REDAXO I18n folgt) */
+    /** Texts (translation via REDAXO I18n follows) */
     private static function t(string $text): string
     {
         // German text as key, like t() in the script: translation from lang/*.lang (image_editor_ui_*), if REDAXO is loaded
@@ -49,7 +49,7 @@ final class ImageEdit
     // ================================================================= Format
 
     /**
-     * Bearbeitung prüfen und kanonisch machen. @return ?array null = ungültig, [] = keine Bearbeitung
+     * Validate the edit and make it canonical. @return ?array null = invalid, [] = no edit
      */
     public static function normalize(mixed $in): ?array
     {
@@ -106,7 +106,7 @@ final class ImageEdit
         return $out;
     }
 
-    /** Konvexes Viereck ohne Selbstüberschneidung (im Uhrzeigersinn wie TL → TR → BR → BL) */
+    /** Convex quad without self-intersection (clockwise like TL → TR → BR → BL) */
     private static function convex(array $p): bool
     {
         $sign = 0;
@@ -120,7 +120,7 @@ final class ImageEdit
             if ($sign && $s !== $sign) return false;
             $sign = $s;
         }
-        return $sign > 0;   // Bildkoordinaten (y nach unten): im Uhrzeigersinn = positiv
+        return $sign > 0;   // image coordinates (y downwards): clockwise = positive
     }
 
     private static function area(array $p): float
@@ -130,21 +130,21 @@ final class ImageEdit
         return abs($a) / 2;
     }
 
-    /** Bearbeitung aus der Spalte media.edit_json (nur die Schritte) */
+    /** Edit from the column media.edit_json (only the steps) */
     public static function ops(array $m): array
     {
         $e = json_decode((string) ($m['edit_json'] ?? ''), true);
         return is_array($e) ? (self::normalize($e['ops'] ?? []) ?? []) : [];
     }
 
-    /** Gespeicherte Angaben (orig, master) */
+    /** Stored data (orig, master) */
     public static function stored(array $m): array
     {
         $e = json_decode((string) ($m['edit_json'] ?? ''), true);
         return is_array($e) ? $e : [];
     }
 
-    /** Kann dieses Medium bearbeitet werden? null = ja, sonst Hinweis */
+    /** Can this medium be edited? null = yes, otherwise a notice */
     public static function editable(array $m): ?string
     {
         $mime = (string) ($m['mime'] ?? '');
@@ -158,16 +158,16 @@ final class ImageEdit
         };
     }
 
-    /** Womit wird entzerrt? */
+    /** What is used for perspective correction? */
     public static function engine(): string
     {
         return class_exists(\Imagick::class) && defined('Imagick::DISTORTION_PERSPECTIVE') ? 'imagick' : 'gd';
     }
 
-    // ================================================================= Rechnung (gleich in _imageedit.js)
+    // ================================================================= Geometry (same in _imageedit.js)
 
     /**
-     * Größtes achsparalleles Rechteck in einem um $deg gedrehten Rechteck w×h (zentriert). @return array{0: float, 1: float}
+     * Largest axis-aligned rectangle inside a w×h rectangle rotated by $deg (centred). @return array{0: float, 1: float}
      */
     public static function inscribed(float $w, float $h, float $deg): array
     {
@@ -179,7 +179,7 @@ final class ImageEdit
         $long = max($w, $h);
         $short = min($w, $h);
         if ($short <= 2 * $sin * $cos * $long || abs($sin - $cos) < 1e-10) {
-            // Halb eingeschränkt: zwei Ecken berühren die längere Seite
+            // half-constrained: two corners touch the longer side
             $x = 0.5 * $short;
             return $w >= $h ? [$x / $sin, $x / $cos] : [$x / $cos, $x / $sin];
         }
@@ -187,7 +187,7 @@ final class ImageEdit
         return [($w * $cos - $h * $sin) / $cos2, ($h * $cos - $w * $sin) / $cos2];
     }
 
-    /** Umgebendes Rechteck nach Drehung um $deg. @return array{0: float, 1: float} */
+    /** Bounding rectangle after rotation by $deg. @return array{0: float, 1: float} */
     public static function rotatedBox(float $w, float $h, float $deg): array
     {
         $a = deg2rad($deg);
@@ -197,8 +197,8 @@ final class ImageEdit
     }
 
     /**
-     * Ausgabegröße beim Entzerren aus den Ecken in Pixeln (TL, TR, BR, BL).
-     * edges: längere der gegenüberliegenden Kanten; image: Breite aus den Kanten, Höhe im Seitenverhältnis $ratio (Original).
+     * Output size for perspective correction from the corners in pixels (TL, TR, BR, BL).
+     * edges: longer of the opposite edges; image: width from the edges, height in aspect ratio $ratio (original).
      * @return array{0: int, 1: int}
      */
     public static function perspectiveSize(array $q, string $fit = 'edges', float $ratio = 0.0): array
@@ -211,8 +211,8 @@ final class ImageEdit
     }
 
     /**
-     * Projektive Abbildung (3×3, h8 = 1), die die Punkte $from auf $to abbildet (je 4 Punkte [x, y]).
-     * @return float[] 9 Werte oder [] (entartet)
+     * Projective mapping (3×3, h8 = 1) that maps the points $from to $to (4 points [x, y] each).
+     * @return float[] 9 values or [] (degenerate)
      */
     public static function homography(array $from, array $to): array
     {
@@ -223,7 +223,7 @@ final class ImageEdit
             $A[] = [$x, $y, 1, 0, 0, 0, -$u * $x, -$u * $y, $u];
             $A[] = [0, 0, 0, $x, $y, 1, -$v * $x, -$v * $y, $v];
         }
-        // Gauß-Elimination mit Spaltenpivot
+        // Gaussian elimination with column pivoting
         for ($c = 0; $c < 8; $c++) {
             $p = $c;
             for ($r = $c + 1; $r < 8; $r++) if (abs($A[$r][$c]) > abs($A[$p][$c])) $p = $r;
@@ -242,7 +242,7 @@ final class ImageEdit
         return $h;
     }
 
-    /** Punkt mit einer Homographie abbilden. @return array{0: float, 1: float} */
+    /** Map a point with a homography. @return array{0: float, 1: float} */
     public static function project(array $h, float $x, float $y): array
     {
         $d = $h[6] * $x + $h[7] * $y + $h[8];
@@ -250,7 +250,7 @@ final class ImageEdit
     }
 
     /**
-     * Zuschnitt in Pixeln für ein Bild w×h (Seitenverhältnis wird exakt erzwungen). @return array{x: int, y: int, w: int, h: int}
+     * Crop in pixels for a w×h image (aspect ratio is enforced exactly). @return array{x: int, y: int, w: int, h: int}
      */
     public static function cropRect(int $w, int $h, array $c): array
     {
@@ -270,7 +270,7 @@ final class ImageEdit
         return ['x' => max(0, $x), 'y' => max(0, $y), 'w' => $pw, 'h' => $ph];
     }
 
-    /** Maße nach jedem Schritt für ein Bild w×h – Ergebnis [w, h] (für Oberfläche und Selbsttest) */
+    /** Dimensions after each step for a w×h image – result [w, h] (for the interface and self-test) */
     public static function outputSize(int $w, int $h, array $e): array
     {
         if (!empty($e['quad'])) {
@@ -289,7 +289,7 @@ final class ImageEdit
         return [$w, $h];
     }
 
-    /** EXIF-Ausrichtung 1–8 → [spiegeln (h|null), Drehung im Uhrzeigersinn] (erst spiegeln, dann drehen) */
+    /** EXIF orientation 1–8 → [flip (h|null), clockwise rotation] (flip first, then rotate) */
     public static function exifOps(int $o): array
     {
         return match ($o) {
@@ -298,9 +298,9 @@ final class ImageEdit
         };
     }
 
-    // ================================================================= Anwenden (GD / Imagick)
+    // ================================================================= Apply (GD / Imagick)
 
-    /** EXIF-Ausrichtung anwenden (alle 8 Werte, auch gespiegelte) */
+    /** Apply EXIF orientation (all 8 values, including mirrored ones) */
     public static function orient(\GdImage $img, int $o): \GdImage
     {
         [$flip, $rot] = self::exifOps($o);
@@ -309,8 +309,8 @@ final class ImageEdit
     }
 
     /**
-     * Bearbeitung auf ein Bild anwenden (Reihenfolge OPS). Große Bilder werden vorher verkleinert (Speicher),
-     * Entzerren mit GD hat ein Zeitlimit. @throws \RuntimeException
+     * Apply the edit to an image (order OPS). Large images are downscaled first (memory),
+     * GD perspective correction has a time limit. @throws \RuntimeException
      */
     public static function apply(\GdImage $img, array $e): \GdImage
     {
@@ -330,7 +330,7 @@ final class ImageEdit
         return $img;
     }
 
-    /** Arbeitskopie so verkleinern, dass sie ins Speicherlimit passt (etwa vier Bildkopien gleichzeitig) */
+    /** Downscale the working copy so it fits the memory limit (about four image copies at once) */
     private static function fitMemory(\GdImage $img, array $e): \GdImage
     {
         $w = imagesx($img);
@@ -361,7 +361,7 @@ final class ImageEdit
         return match (strtolower(substr($v, -1))) { 'g' => $n << 30, 'm' => $n << 20, 'k' => $n << 10, default => $n };
     }
 
-    /** 90°-Schritte im Uhrzeigersinn (GD dreht gegen den Uhrzeigersinn) */
+    /** 90° steps clockwise (GD rotates counter-clockwise) */
     private static function rot90(\GdImage $img, int $deg): \GdImage
     {
         $r = imagerotate($img, -$deg, 0);
@@ -371,7 +371,7 @@ final class ImageEdit
         return $r;
     }
 
-    /** Freie Drehung: ohne Füllfarbe aufs größte einbeschriebene Rechteck zuschneiden */
+    /** Free rotation: without fill colour crop to the largest inscribed rectangle */
     private static function rotate(\GdImage $img, float $deg, ?string $fill): \GdImage
     {
         $w = imagesx($img);
@@ -383,7 +383,7 @@ final class ImageEdit
         if (!$rot) throw new \RuntimeException(self::t('Drehen fehlgeschlagen.'));
         if ($fill) return $rot;
         [$iw, $ih] = self::inscribed($w, $h, $deg);
-        $iw = max(1, (int) floor($iw) - 2);   // 1 px Sicherheitsrand je Seite (Kantenglättung)
+        $iw = max(1, (int) floor($iw) - 2);   // 1 px safety margin per side (anti-aliasing)
         $ih = max(1, (int) floor($ih) - 2);
         $x = (int) round((imagesx($rot) - $iw) / 2);
         $y = (int) round((imagesy($rot) - $ih) / 2);
@@ -392,14 +392,14 @@ final class ImageEdit
         return $part;
     }
 
-    /** Entzerren: Viereck (Anteile) → Rechteck. Imagick, wenn vorhanden – sonst GD */
+    /** Perspective: quad (fractions) → rectangle. Imagick if available – otherwise GD */
     private static function perspective(\GdImage $img, array $quad, string $fit): \GdImage
     {
         $w = imagesx($img);
         $h = imagesy($img);
         $q = array_map(fn($p) => [$p[0] * $w, $p[1] * $h], $quad);
         [$W, $H] = self::perspectiveSize($q, $fit, $w / $h);
-        // nicht größer als die Arbeitskopie (Fläche)
+        // not larger than the working copy (area)
         $k = min(1.0, sqrt(($w * $h) / max(1, $W * $H)) * 1.15);
         if (self::engine() === 'imagick') {
             try {
@@ -436,7 +436,7 @@ final class ImageEdit
         return $out;
     }
 
-    /** GD: für jedes Zielpixel die Stelle im Original (inverse Projektion), bilinear gemischt */
+    /** GD: for each target pixel the position in the original (inverse projection), bilinear blending */
     private static function perspectiveGd(\GdImage $img, array $q, int $W, int $H): \GdImage
     {
         $hm = self::homography([[0, 0], [$W, 0], [$W, $H], [0, $H]], $q);
@@ -490,7 +490,7 @@ final class ImageEdit
         return $out;
     }
 
-    // ================================================================= Selbsttest (php bin/console media:selftest)
+    // ================================================================= Self-test (php bin/console media:selftest)
 
     /** @return array{ok: int, fails: string[]} */
     public static function selftest(): array
@@ -500,7 +500,7 @@ final class ImageEdit
         $t = function (bool $cond, string $label) use (&$ok, &$fails) { $cond ? $ok++ : $fails[] = $label; };
         $near = fn(float $a, float $b, float $eps = 0.5) => abs($a - $b) <= $eps;
 
-        // Einbeschriebenes Rechteck
+        // inscribed rectangle
         [$w, $h] = self::inscribed(100, 100, 0);
         $t($w == 100.0 && $h == 100.0, 'inscribed: 0° = unchanged');
         [$w, $h] = self::inscribed(100, 100, 45);
@@ -515,7 +515,7 @@ final class ImageEdit
                 foreach ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as [$sx, $sy]) {
                     $x = $sx * $sw / 2;
                     $y = $sy * $sh / 2;
-                    // zurück ins ungedrehte Bild
+                    // back into the unrotated image
                     $ux = $x * cos($a) + $y * sin($a);
                     $uy = -$x * sin($a) + $y * cos($a);
                     if (abs($ux) > $W / 2 + 0.01 || abs($uy) > $H / 2 + 0.01) return false;
@@ -528,7 +528,7 @@ final class ImageEdit
         [$bw, $bh] = self::rotatedBox(100, 50, 90);
         $t($near($bw, 50, 0.01) && $near($bh, 100, 0.01), 'rotatedBox: 90° swaps the sides');
 
-        // Entzerren: Ausgabegröße und Homographie
+        // perspective: output size and homography
         $q = [[10, 20], [410, 60], [400, 360], [20, 320]];
         $t(self::perspectiveSize($q) === [402, 300], 'perspectiveSize: edges → 402 × 300');
         $t(self::perspectiveSize($q, 'image', 4 / 3) === [402, 301], 'perspectiveSize: image aspect ratio 4:3');
@@ -541,7 +541,7 @@ final class ImageEdit
         $t($hit, 'homography: corners land exactly on the quadrilateral');
         $t(self::homography([[0, 0], [1, 0], [2, 0], [3, 0]], $q) === [], 'homography: degenerate points → empty');
 
-        // Format
+        // format
         $t(self::normalize(null) === [] && self::normalize('') === [], 'normalize: empty = no edit');
         $n = self::normalize(['rot' => -90, 'angle' => '7.54', 'flip_h' => 1, 'fill' => '#FFFFFF', 'crop' => ['x' => 0, 'y' => 0.1, 'w' => 1, 'h' => 0.5, 'ratio' => '16:9']]);
         $t($n === ['flip_h' => true, 'rot' => 270, 'angle' => 7.5, 'fill' => '#ffffff', 'crop' => ['x' => 0.0, 'y' => 0.1, 'w' => 1.0, 'h' => 0.5, 'ratio' => '16:9']], 'normalize: canonical');
@@ -554,7 +554,7 @@ final class ImageEdit
         $t(self::normalize(['quad' => [[0, 0], [1, 0], [1, 1], [0, 1]], 'angle' => 0]) === [], 'normalize: initial position dropped');
         $t(!isset(self::normalize(['fill' => '#000000'])['fill']), 'normalize: fill colour only with free rotation');
 
-        // Reihenfolge der Schritte
+        // order of the steps
         $t(self::OPS === ['exif', 'perspective', 'flip', 'rotate90', 'rotate', 'crop', 'sizes', 'fx'], 'Order: EXIF → perspective → flip/rotate → crop → sizes → CSS');
         $t(self::outputSize(1600, 1200, ['rot' => 90]) === [1200, 1600], 'outputSize: 90° swaps the sides');
         $t(self::outputSize(200, 100, ['rot' => 90, 'crop' => ['x' => 0, 'y' => 0, 'w' => 1, 'h' => 0.5, 'ratio' => 'free']]) === [100, 100], 'outputSize: crop after rotation');
@@ -562,7 +562,7 @@ final class ImageEdit
         $t(abs($cw / $ch - 16 / 9) < 0.01, 'outputSize: 16:9 exact after rotation');
         $t(self::exifOps(6) === [null, 90] && self::exifOps(5) === ['h', 270] && self::exifOps(7) === ['h', 90], 'EXIF: mirrored orientations 5 and 7');
 
-        // Anwenden mit GD auf einem kleinen Testbild (links rot, rechts blau)
+        // apply with GD on a small test image (left red, right blue)
         if (function_exists('imagecreatetruecolor')) {
             $mk = function () {
                 $im = imagecreatetruecolor(200, 100);
@@ -583,7 +583,7 @@ final class ImageEdit
             $t((($px >> 16) & 0xFF) > 200 || ($px & 0xFF) > 200, 'GD: free rotation without empty corners');
             $im = self::apply($mk(), ['angle' => -10, 'fill' => '#00ff00']);
             $t(((imagecolorat($im, 0, 0) >> 8) & 0xFF) > 200, 'GD: free rotation with fill colour');
-            // Entzerren: schräges Viereck innerhalb der roten Hälfte → nur Rot
+            // perspective: skewed quad inside the red half → only red
             $im = self::perspectiveGd($mk(), [[10, 10], [90, 20], [85, 90], [15, 80]], 60, 50);
             $t(imagesx($im) === 60 && imagesy($im) === 50 && $red($im, 1, 1) && $red($im, 58, 48), 'GD: perspective maps the quadrilateral onto the rectangle');
         }

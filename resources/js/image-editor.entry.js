@@ -1,11 +1,11 @@
 /*
- * klxm/image_editor – Bildeditor aus KLXM Studio (_imageedit.js, MIT) für REDAXO: window.ImageEditor.
+ * klxm/image_editor – image editor from KLXM Studio (_imageedit.js, MIT) for REDAXO: window.ImageEditor.
  *
- *   ImageEditor.open({ file, api, tool })   Dialog öffnen → Promise: gespeicherte Angaben (item) oder undefined
- *   ImageEditor.adjust({ file, api, tab })  Dialog „Bild anpassen“ (tab: adjust | focus)
- *   ImageEditor.crop({ file, api, ratio })   Ausschnitt je Bildformat (16:9, 4:3 …) – ratio = Format, das vorgewählt ist
- *   ImageEditor.setLayer(el)                Ebene für den Dialog (z. B. Shadow DOM eines Editors); CSS dort einbinden
- *   ImageEditor.init(scope)                 Werkzeugleisten [data-image-editor] im Backend (Medienpool) verbinden
+ *   ImageEditor.open({ file, api, tool })   open the dialog → Promise: saved data (item) or undefined
+ *   ImageEditor.adjust({ file, api, tab })  dialog "Adjust image" (tab: adjust | focus)
+ *   ImageEditor.crop({ file, api, ratio })   crop per aspect ratio (16:9, 4:3 …) – ratio = preselected ratio
+ *   ImageEditor.setLayer(el)                layer for the dialog (e.g. Shadow DOM of an editor); include the CSS there
+ *   ImageEditor.init(scope)                 connect toolbars [data-image-editor] in the backend (media pool)
  *
  * API (assets: ImageEditorAddon::config()['api']): POST file, action=info|save, ops → { ok, item | error }.
  */
@@ -44,7 +44,7 @@ async function open({ file, api, tool = 'crop' }) {
   });
 }
 
-/** Dialog „Bild anpassen“ (Effekte, Regler, Fokuspunkt, Einpassen) → Promise: item oder undefined */
+/** Dialog "Adjust image" (effects, sliders, focal point, fit) → Promise: item or undefined */
 async function adjust({ file, api, tab = 'adjust' }) {
   const m = await call(api, { file, action: 'info' });
   if (m.editable) throw new Error(m.editable);
@@ -54,7 +54,7 @@ async function adjust({ file, api, tab = 'adjust' }) {
   });
 }
 
-/** Ausschnitt je Bildformat → Promise: item (nach dem letzten gespeicherten Format) oder undefined */
+/** Crop per aspect ratio → Promise: item (after the last saved ratio) or undefined */
 async function crop({ file, api, ratio = '' }) {
   const m = await call(api, { file, action: 'info' });
   if (m.editable) throw new Error(m.editable);
@@ -68,8 +68,8 @@ async function crop({ file, api, ratio = '' }) {
 const FIT_LABEL = () => ({ cover: t('Füllen (zuschneiden) – wie im Kit'), contain: t('Einpassen (ganzes Bild im Rahmen)'), original: t('Originalformat (Rahmen passt sich an)') });
 
 /**
- * Medienpool (Seitenleiste eines Bildes), wie die Mediathek in KLXM Studio: Vorschau mit Fokuspunkt (ins Bild klicken),
- * Werkzeuge, „Zuschnitte je Format“ (Klick öffnet den Ausschnitt dieses Formats), Anpassen und Darstellung im Rahmen.
+ * Media pool (sidebar of an image), like the media library in KLXM Studio: preview with focal point (click into the image),
+ * tools, "crops per ratio" (click opens the crop of that ratio), adjust and display in the frame.
  */
 function init(scope = document) {
   scope.querySelectorAll('[data-image-editor]').forEach(async (box) => {
@@ -108,7 +108,7 @@ function init(scope = document) {
       const b = e.target.closest('[data-ie-tool],[data-ie-adjust],[data-ie-ratio]');
       try {
         if (pv) {
-          // Fokuspunkt: Klick ins Bild, Anpassung und Rahmen bleiben
+          // focal point: click into the image, adjustment and frame stay
           const r = pv.querySelector('img').getBoundingClientRect();
           const focus = { x: Math.round(Math.min(100, Math.max(0, (e.clientX - r.left) / r.width * 100)) * 10) / 10, y: Math.round(Math.min(100, Math.max(0, (e.clientY - r.top) / r.height * 100)) * 10) / 10 };
           pv.querySelector('.ie-pv__dot').style.cssText = `left:${focus.x}%;top:${focus.y}%`;
@@ -134,5 +134,5 @@ function init(scope = document) {
 window.ImageEditor = { open, adjust, crop, init, setLayer, setTexts };
 if (document.readyState !== 'loading') init(document);
 else document.addEventListener('DOMContentLoaded', () => init(document));
-// Backend: neues Markup (z. B. die Detailansicht des Medienpools im Overlay) meldet der Core mit „rex:ready“
+// backend: the core announces new markup (e.g. the media pool detail view in the overlay) with "rex:ready"
 document.addEventListener('rex:ready', (e) => init(e.target instanceof Element ? e.target : document));

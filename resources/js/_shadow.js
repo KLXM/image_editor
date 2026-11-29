@@ -1,11 +1,11 @@
-/* Ersatz für Studio _shadow.js: Ebene für den Dialog – auf der Website die Shadow-DOM-Ebene des Editors (setLayer), sonst body */
+/* Replacement for Studio _shadow.js: layer for the dialog – on the website the editor's Shadow DOM layer (setLayer), otherwise body */
 let box = null;
 export const setLayer = (el) => { box = el; };
 export const layerBox = () => box || document.body;
 
 /**
- * Inline-Styles aus Vorlagen setzen: `data-css="…"` statt `style="…"`. Die Content-Security-Policy des Backends blockt
- * style-Attribute im Markup; über element.style gesetzte Werte sind erlaubt.
+ * Set inline styles from templates: `data-css="…"` instead of `style="…"`. The backend's Content Security Policy blocks
+ * style attributes in markup; values set via element.style are allowed.
  */
 export const applyCss = (root) => {
   root.querySelectorAll('[data-css]').forEach((el) => { el.style.cssText = el.dataset.css; el.removeAttribute('data-css'); });

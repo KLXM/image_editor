@@ -1,10 +1,10 @@
 /*
- * Ausschnitt je Bildformat (16:9, 4:3 …) – aus KLXM Studio (_media.js → crop(), MIT).
+ * Crop per aspect ratio (16:9, 4:3 …) – from KLXM Studio (_media.js → crop(), MIT).
  *
- * Zoomen und Verschieben im festen Rahmen des Formats; je Format ein eigener Ausschnitt oder „Automatisch (Fokuspunkt)“.
- * Grundlage ist die bearbeitete Fassung (Zuschneiden, Drehen … in editImage), die Anteile beziehen sich darauf.
+ * Zoom and pan within the fixed frame of the ratio; per ratio its own crop or "automatic (focal point)".
+ * Based on the edited version (crop, rotate … in editImage); the fractions refer to it.
  *
- *   cropImage(m, { ratio, only, save })   m = info() des Servers, save(ratio, rect|null) → Promise(item)
+ *   cropImage(m, { ratio, only, save })   m = info() from the server, save(ratio, rect|null) → Promise(item)
  */
 import { layerBox, applyCss } from './_shadow.js';
 import { t } from './_i18n.js';
@@ -21,7 +21,7 @@ export function cropImage(m, { ratio = '', only = '', save }) {
     box.querySelector('#ie-crop')?.remove();
     box.insertAdjacentHTML('beforeend', '<dialog id="ie-crop" class="cr" aria-labelledby="cr-title"></dialog>');
     const dlg = box.querySelector('#ie-crop');
-    const pending = {};                          // Format → Ausschnitt|null (noch nicht gespeichert)
+    const pending = {};                          // ratio → crop|null (not saved yet)
     const current = (r) => (r in pending ? pending[r] : m.crops?.[r]) || null;
     let result;
     dlg.innerHTML = `
@@ -98,7 +98,7 @@ export function cropImage(m, { ratio = '', only = '', save }) {
     };
     const auto = () => { pending[ratio] = null; center(); apply(); };
 
-    // Ziehen (Maus, Stift, Touch) und Pinch-Zoom
+    // drag (mouse, pen, touch) and pinch zoom
     const pts = new Map(); let pinch = null;
     view.addEventListener('pointerdown', (e) => { view.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); view.classList.add('is-drag'); });
     view.addEventListener('pointermove', (e) => {
@@ -138,7 +138,7 @@ export function cropImage(m, { ratio = '', only = '', save }) {
       const err = $('.cr-err', dlg);
       err.hidden = true;
       try {
-        // nur Formate speichern, die sich wirklich geändert haben
+        // only save ratios that really changed
         const same = (a, b) => (!a && !b) || (a && b && ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - b[k]) < 1e-4));
         for (const [r, rc] of Object.entries(pending)) {
           if (same(rc, m.crops?.[r])) continue;

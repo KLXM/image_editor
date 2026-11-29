@@ -13,22 +13,22 @@ use function is_array;
 use function is_string;
 
 /**
- * Bild anpassen – Effekte, Sättigung, Helligkeit, Kontrast, Schärfe (Format aus KLXM Studio, Core\ImageFx, MIT).
+ * Adjust image – effects, saturation, brightness, contrast, sharpness (format from KLXM Studio, Core\ImageFx, MIT).
  *
- * Speicherformat (kompakt, kanonisch): Effekt zuerst, dann s/b/c in Prozent, zuletzt „sharp{-100…100}“
- * (negativ = weichzeichnen), Standardwerte entfallen – z. B. „sepia s120 c110“, „s80 sharp40“. Leer = keine Anpassung.
+ * Storage format (compact, canonical): effect first, then s/b/c in percent, finally "sharp{-100…100}"
+ * (negative = blur), default values are omitted – e.g. "sepia s120 c110", "s80 sharp40". Empty = no adjustment.
  *
- * Anders als in Studio (CSS-Filter je Einbindung) wird die Anpassung in REDAXO beim Ausliefern über den Media Manager
- * berechnet (Typen image_editor_*) – sie gilt damit überall, wo das Bild über image_editor kommt.
+ * Unlike Studio (CSS filters per embed), REDAXO computes the adjustment on delivery via the Media Manager
+ * (types image_editor_*) – so it applies wherever the image comes through image_editor.
  */
 final class Adjust
 {
-    /** Effekte → Bezeichnung (deutsch; übersetzt: presets()) */
+    /** Effects → label (German; translated: presets()) */
     public const array PRESETS = [
         'gray' => 'S/W', 'sepia' => 'Sepia', 'warm' => 'Warm', 'cool' => 'Kühl',
         'muted' => 'Entsättigt', 'vivid' => 'Kräftig', 'contrast' => 'Kontrast',
     ];
-    /** @return array<string, string> Effekte → Bezeichnung in der Sprache des Benutzers */
+    /** @return array<string, string> effects → label in the user's language */
     public static function presets(): array
     {
         $out = [];
@@ -39,12 +39,12 @@ final class Adjust
         return $out;
     }
 
-    /** Regler in Prozent: [min, max], Schrittweite STEP */
+    /** Sliders in percent: [min, max], step size STEP */
     public const array RANGES = ['s' => [0, 200], 'b' => [50, 150], 'c' => [50, 150]];
     public const int STEP = 10;
     public const array SHARP = [-100, 100];
 
-    /** @return ?array{p: ?string, s: int, b: int, c: int, k: int} null = ungültig */
+    /** @return ?array{p: ?string, s: int, b: int, c: int, k: int} null = invalid */
     public static function parse(?string $v): ?array
     {
         $out = ['p' => null, 's' => 100, 'b' => 100, 'c' => 100, 'k' => 0];
@@ -92,7 +92,7 @@ final class Adjust
         return $out;
     }
 
-    /** Kanonische Schreibweise (null = ungültig). Nimmt auch {p, s, b, c, k}. */
+    /** Canonical notation (null = invalid). Also accepts {p, s, b, c, k}. */
     public static function normalize(mixed $in): ?string
     {
         if (is_array($in)) {
@@ -131,7 +131,7 @@ final class Adjust
         return implode(' ', $parts);
     }
 
-    /** Lesbare Kurzbeschreibung, z. B. „Sepia · Sättigung 120 %“ */
+    /** Readable short description, e.g. "Sepia · Sättigung 120 %" */
     public static function label(?string $v): string
     {
         $a = self::parse($v);
@@ -151,7 +151,7 @@ final class Adjust
         return implode(' · ', $out);
     }
 
-    /** Filterkette wie im Browser (Effekt, dann Sättigung, Helligkeit, Kontrast) – gleiche Werte wie cssFilter() */
+    /** Filter chain as in the browser (effect, then saturation, brightness, contrast) – same values as cssFilter() */
     private static function chain(array $a): array
     {
         $p = [
@@ -177,7 +177,7 @@ final class Adjust
     }
 
     /**
-     * Farbmatrix (3×3 + Versatz, Werte 0–1) einer CSS-Filterfunktion – nach „Filter Effects Module“ des W3C.
+     * Colour matrix (3×3 + offset, values 0–1) of a CSS filter function – per the W3C "Filter Effects Module".
      *
      * @return array{array<int, array<int, float>>, array<int, float>}
      */
@@ -213,7 +213,7 @@ final class Adjust
         return [$id, [0, 0, 0]];
     }
 
-    /** Filterkette zu einer Matrix zusammensetzen (später angewendete Filter links) */
+    /** Combine a filter chain into one matrix (filters applied later on the left) */
     private static function compose(array $chain): array
     {
         $A = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
@@ -235,8 +235,8 @@ final class Adjust
     }
 
     /**
-     * Anpassung auf ein Bild (Media Manager) anwenden – nach dem Verkleinern. Farben genau wie die CSS-Filter der
-     * Vorschau (eine Farbmatrix, Imagick colorMatrixImage bzw. GD je Bildpunkt); Schärfen/Weichzeichnen über Intervention.
+     * Apply the adjustment to an image (Media Manager) – after downscaling. Colours exactly like the CSS filters of the
+     * preview (one colour matrix, Imagick colorMatrixImage or GD per pixel); sharpen/blur via Intervention.
      */
     public static function apply(ImageInterface $img, string $fx): void
     {
@@ -271,7 +271,7 @@ final class Adjust
         }
     }
 
-    /** GD: Farbmatrix je Bildpunkt (Ausgabegrößen sind klein genug) */
+    /** GD: colour matrix per pixel (output sizes are small enough) */
     private static function gdMatrix(GdImage $im, array $A, array $t): void
     {
         $w = imagesx($im);
@@ -292,7 +292,7 @@ final class Adjust
         }
     }
 
-    /** CSS-Filter für die Vorschau im Browser (gleiche Werte wie Studio image-fx.css) */
+    /** CSS filter for the preview in the browser (same values as Studio image-fx.css) */
     public static function cssFilter(?string $v): string
     {
         $a = self::parse($v);
@@ -307,7 +307,7 @@ final class Adjust
         return implode(' ', $f);
     }
 
-    /** @internal Fokuspunkt prüfen: {x, y} in Prozent (0–100) oder null */
+    /** @internal Validate focal point: {x, y} in percent (0–100) or null */
     public static function focus(mixed $in): ?array
     {
         if (!is_array($in) || count($in) < 2) {
@@ -319,7 +319,7 @@ final class Adjust
         return ['x' => round(max(0, min(100, $x)), 1), 'y' => round(max(0, min(100, $y)), 1)];
     }
 
-    /** @internal Einpassen: cover (füllen, Standard) | contain (ganz zeigen) | original (Rahmen im Seitenverhältnis des Bildes) */
+    /** @internal Fit: cover (fill, default) | contain (show whole) | original (frame in the image's aspect ratio) */
     public static function fit(mixed $in): string
     {
         return in_array($in, ['contain', 'original'], true) ? (string) $in : 'cover';

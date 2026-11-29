@@ -15,8 +15,8 @@ use Redaxo\Core\Translation\I18n;
 use Throwable;
 
 /**
- * Laden und Speichern für den Editor-Dialog: `?rex-api-call=image_editor&_csrf_token=…` (POST: file, action=info|save|adjust|crop, ops | fx,focus,fit | ratio,rect).
- * Auch auf der Website aufrufbar (published) – nur mit Backend-Sitzung und Recht auf den Medienpool bzw. die Kategorie.
+ * Load and save for the editor dialog: `?rex-api-call=image_editor&_csrf_token=…` (POST: file, action=info|save|adjust|crop, ops | fx,focus,fit | ratio,rect).
+ * Also callable on the website (published) – only with a backend session and permission for the media pool or the category.
  */
 #[AsApiFunction('image_editor')]
 final class Api extends ApiFunction
