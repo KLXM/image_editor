@@ -1,6 +1,6 @@
 {
     "name": "klxm/image_editor",
-    "description": "Bilder zerstörungsfrei bearbeiten für REDAXO 6: Zuschneiden, Drehen, Spiegeln, Ausrichten, Entzerren – im Medienpool und für andere Addons",
+    "description": "Non-destructive image editing for REDAXO 6: crop, rotate, flip, straighten and correct perspective – in the media pool and for other addons",
     "homepage": "https://github.com/KLXM/image_editor",
     "type": "redaxo-addon",
     "license": "MIT",
@@ -34,7 +34,7 @@
         "klxm/meta_extras": "^1.0@dev"
     },
     "suggest": {
-        "ext-imagick": "Entzerren großer Bilder schneller und genauer"
+        "ext-imagick": "Faster and more precise perspective correction of large images"
     },
     "autoload": {
         "psr-4": {
