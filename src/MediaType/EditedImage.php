@@ -9,24 +9,24 @@ use Redaxo\Core\MediaManager\AsMediaType;
 use Redaxo\Core\MediaManager\MediaContext;
 use Redaxo\Core\MediaManager\MediaType;
 use Redaxo\Core\MediaManager\NegotiatesFormat;
-use Redaxo\Core\MediaManager\NegotiatesImageFormats;
 
 /**
- * Edited version (if any) in one width, AVIF/WebP by browser. image_editor = full size.
+ * Edited version (if any) in one width, WebP by browser. image_editor = full size.
  * Non-editable files (SVG, GIF …) and images without edits are delivered unchanged or only downscaled.
  */
 #[AsMediaType('image_editor', maxWidth: 0)]
 #[AsMediaType('image_editor_320', maxWidth: 320)]
+#[AsMediaType('image_editor_480', maxWidth: 480)]
 #[AsMediaType('image_editor_640', maxWidth: 640)]
+#[AsMediaType('image_editor_800', maxWidth: 800)]
 #[AsMediaType('image_editor_960', maxWidth: 960)]
 #[AsMediaType('image_editor_1280', maxWidth: 1280)]
+#[AsMediaType('image_editor_1600', maxWidth: 1600)]
 #[AsMediaType('image_editor_1920', maxWidth: 1920)]
 #[AsMediaType('image_editor_2560', maxWidth: 2560)]
 #[AsMediaType('image_editor_base', maxWidth: 1600, adjust: false)]   // preview in the "Adjust" dialog: without adjustment
 final readonly class EditedImage implements MediaType, NegotiatesFormat
 {
-    use NegotiatesImageFormats;
-
     public function __construct(
         private int $maxWidth,
         private bool $adjust = true,
@@ -50,5 +50,11 @@ final readonly class EditedImage implements MediaType, NegotiatesFormat
         if ('' !== $fx) {
             Adjust::apply($context->image, $fx);
         }
+    }
+
+    #[Override]
+    public function negotiableFormats(): array
+    {
+        return ImageEditor::$formats;
     }
 }

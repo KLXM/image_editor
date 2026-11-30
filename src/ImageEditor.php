@@ -2,6 +2,7 @@
 
 namespace Klxm\ImageEditor;
 
+use Intervention\Image\Format;
 use GdImage;
 use Klxm\Meta\Alt;
 use Redaxo\Core\Database\Sql;
@@ -30,8 +31,8 @@ use const PATHINFO_EXTENSION;
  *  - The original in the media pool stays unchanged. Only the steps are stored (column rex_media.image_editor,
  *    JSON {"ops": {…}, "orig": {"w","h"}, "at": timestamp}). From them an edited version is created in the add-on's
  *    data folder (data/addons/image_editor/master/{file}.jpg|png) – not public.
- *  - Output via the Media Manager: types image_editor (full size) and image_editor_{width} (320 … 2560, AVIF/WebP
- *    by browser) use the edited version. Custom types in the project: ImageEditor::useEdited($context) at the start of
+ *  - Output via the Media Manager: types image_editor (full size) and image_editor_{width} (320 … 2560, WebP
+ *    by browser, see $formats) use the edited version. Custom types in the project: ImageEditor::useEdited($context) at the start of
  *    process() – then the edit applies there too.
  *  - Other add-ons: ImageEditor::url($file, $width) and ::srcset($file) return the URLs (with the edit's timestamp,
  *    so browsers load the new version after saving).
@@ -40,7 +41,16 @@ final class ImageEditor
 {
     public const string COLUMN = 'image_editor';
     /** Widths of the Media Manager types image_editor_{w} */
-    public const array WIDTHS = [320, 640, 960, 1280, 1920, 2560];
+    public const array WIDTHS = [320, 480, 640, 800, 960, 1280, 1600, 1920, 2560];
+
+    /**
+     * Formats offered to browsers that accept them, best first – set by the project in Project::configure(). AVIF files are
+     * smaller, but encoding one takes several seconds on the first request: `[Format::AVIF, Format::WEBP]` only on fast servers.
+     *
+     * @var list<Format>
+     */
+    public static array $formats = [Format::WEBP];
+
     /** Aspect ratios with their own crop (Media Manager types image_editor_{a}x{b}_{w}, MediaType\RatioImage) */
     public const array RATIOS = ['16:9', '16:10', '21:9', '3:2', '4:3', '1:1', '4:5', '3:4'];
 

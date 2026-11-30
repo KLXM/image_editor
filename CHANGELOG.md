@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.5 – 2026-11-30
+
+- **Bilder laden beim ersten Aufruf deutlich schneller:** WebP statt AVIF. Eine AVIF-Datei zu erzeugen dauert mehrere Sekunden, WebP etwa eine halbe. Wer AVIF möchte: `ImageEditor::$formats = [Format::AVIF, Format::WEBP]` in `Project::configure()`.
+- Mehr Größen für passendere Bilder: 480, 800 und 1600 Pixel, auch in allen Seitenverhältnissen.
+
 ## 1.0.0-beta.4 – 2026-11-28
 
 - **Autark:** Die Anbindung an fluid (Dialog, Adapter-Skript, Texte) liegt jetzt in fluid_plus. image_editor enthält keinen Code mehr für fluid.
