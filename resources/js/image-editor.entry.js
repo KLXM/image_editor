@@ -14,6 +14,7 @@ import { setLayer, applyCss } from './_shadow.js';
 import { adjustImage } from './_adjust.js';
 import { cropImage } from './_crop.js';
 import { logoImage } from './_logo.js';
+import { focusImage } from './_focus.js';
 import { ask } from './_bar.js';
 import { t, setTexts, hasTexts } from './_i18n.js';
 
@@ -73,7 +74,17 @@ async function crop({ file, api, ratio = '', lock = false }) {
  * Media pool (sidebar of an image), like the media library in KLXM Studio: preview with focal point (click into the image),
  * tools, "crops per ratio" (click opens the crop of that ratio), adjust and display in the frame.
  */
-const ICONS = { crop: 'fa-crop-simple', rotate: 'fa-rotate-right', flip: 'fa-right-left', straighten: 'fa-ruler-horizontal', perspective: 'fa-vector-square', adjust: 'fa-sliders' };
+const ICONS = { crop: 'fa-crop-simple', rotate: 'fa-rotate-right', flip: 'fa-right-left', straighten: 'fa-ruler-horizontal', perspective: 'fa-vector-square', adjust: 'fa-sliders', focus: 'fa-crosshairs' };
+
+/** Focal point and crops per ratio in one dialog → Promise: item or undefined */
+async function focus({ file, api }) {
+  const m = await call(api, { file, action: 'info' });
+  if (m.editable) throw new Error(m.editable);
+  return focusImage(m, {
+    save: (f) => call(api, { file, action: 'focus', focus: JSON.stringify(f) }),
+    crop: async (ratio, f) => cropImage({ ...(await call(api, { file, action: 'info' })), focus: f }, { ratio, only: ratio, lock: true, save: (q, rect) => call(api, { file, action: 'crop', ratio: q, rect: JSON.stringify(rect) }) }),
+  });
+}
 
 /** Fit as a logo → Promise: info or undefined */
 async function logo({ file, api }) {
@@ -111,7 +122,7 @@ function init(scope = document) {
       });
       return;
     }
-    let m, undo = null, open_ = !cfg.compact, note = '';
+    let m, note = '';
     try { m = await call(cfg.api, { file: cfg.file, action: 'info' }); } catch (err) { fail(err); return; }
 
     const extra = cfg.compact ? document.querySelector(`[data-image-editor-tools="${CSS.escape(cfg.file)}"]`) : null;
@@ -122,66 +133,36 @@ function init(scope = document) {
       const edited = !!(m.edit || m.fx || own);
       const active = { adjust: !!m.fx, crop: !!m.edit?.crop, rotate: !!m.edit?.rot, flip: !!(m.edit?.flip_h || m.edit?.flip_v), straighten: !!m.edit?.angle, perspective: !!m.edit?.quad };
       const preview = `
-        <div class="ie-pv" data-ie-focus tabindex="0" role="group" aria-label="${esc(t('Fokuspunkt: klicken oder Pfeiltasten'))}" title="${esc(t('Ins Bild klicken: Fokuspunkt setzen'))}">
+        <button type="button" class="ie-pv" data-ie-focus title="${esc(t('Fokuspunkt & Zuschnitte'))}" aria-label="${esc(t('Fokuspunkt & Zuschnitte'))}">
           <img src="${esc(m.url)}" alt="" draggable="false"><span class="ie-pv__dot${m.focus_set ? '' : ' is-auto'}" data-css="left:${f.x}%;top:${f.y}%"></span>
-        </div>
-        <p class="ie-status"><span data-image-editor-state aria-live="polite">${esc(note || (m.focus_set ? t('Fokuspunkt gesetzt') : t('Ins Bild klicken: Fokuspunkt setzen')))}</span><span class="ie-status__acts">${undo !== null ? `<button type="button" class="ie-link" data-ie-undo>${esc(t('Rückgängig'))}</button>` : m.focus_set ? `<button type="button" class="ie-link" data-ie-nofocus>${esc(t('Fokuspunkt entfernen'))}</button>` : ''}<button type="button" class="ie-zoom" data-ie-zoom title="${esc(t('Vergrößern'))}" aria-label="${esc(t('Vergrößern'))}"><i class="rex-icon fa-up-right-and-down-left-from-center" aria-hidden="true"></i></button></span></p>`;
+        </button>
+        <p class="ie-status"><span data-image-editor-state aria-live="polite">${esc(note || (m.focus_set ? t('Fokuspunkt gesetzt') : t('Fokuspunkt: Bildmitte')))}</span><span class="ie-status__acts"><button type="button" class="ie-zoom" data-ie-zoom title="${esc(t('Vergrößern'))}" aria-label="${esc(t('Vergrößern'))}"><i class="rex-icon fa-up-right-and-down-left-from-center" aria-hidden="true"></i></button></span></p>`;
       const tools = `
-        <div class="ie-tools" role="toolbar" aria-label="${esc(t('Bild bearbeiten'))}">${[...EDIT_TOOLS, 'adjust'].map((k) => `<button type="button" class="ie-tool${active[k] ? ' is-active' : ''}" ${k === 'adjust' ? 'data-ie-adjust="adjust"' : `data-ie-tool="${k}"`}><i class="rex-icon ${ICONS[k] || ''}" aria-hidden="true"></i><span>${esc(labels[k])}</span></button>`).join('')}</div>
-        <button type="button" class="ie-tool ie-tool--wide${m.logo_set ? ' is-active' : ''}" data-ie-logo><i class="rex-icon fa-expand" aria-hidden="true"></i><span>${esc(t('Als Logo einpassen'))}</span></button>
-        <details class="ie-more"${open_ ? ' open' : ''}><summary>${esc(t('Zuschnitte je Format'))}${own ? ` <span class="ie-count">${own}</span>` : ''}</summary>
-          <div class="ie-thumbs">${(m.ratios || []).map((r) => `<button type="button" class="ie-thumb${m.crops?.[r] ? ' is-set' : ''}" data-ie-ratio="${r}" title="${esc(m.crops?.[r] ? t('Eigener Ausschnitt') : t('Automatisch (Fokuspunkt)'))}">
-            <span class="ie-thumb__img" data-css="aspect-ratio:${r === 'original' ? `${m.width}/${m.height}` : r.replace(':', '/')}"><img src="${esc(m.thumbs?.[r] || '')}" alt="" loading="lazy"></span><span class="ie-thumb__r">${r === 'original' ? esc(t('Original')) : r}</span></button>`).join('')}</div>
-        </details>
+        <div class="ie-tools" role="toolbar" aria-label="${esc(t('Bild bearbeiten'))}">
+          <button type="button" class="ie-tool ie-tool--wide${m.focus_set || own ? ' is-active' : ''}" data-ie-focus><i class="rex-icon ${ICONS.focus}" aria-hidden="true"></i><span>${esc(t('Fokuspunkt & Zuschnitte'))}</span>${own ? ` <span class="ie-count">${own}</span>` : ''}</button>
+          ${[...EDIT_TOOLS, 'adjust'].map((k) => `<button type="button" class="ie-tool${active[k] ? ' is-active' : ''}" ${k === 'adjust' ? 'data-ie-adjust="adjust"' : `data-ie-tool="${k}"`}><i class="rex-icon ${ICONS[k] || ''}" aria-hidden="true"></i><span>${esc(labels[k])}</span></button>`).join('')}
+          <button type="button" class="ie-tool ie-tool--wide${m.logo_set ? ' is-active' : ''}" data-ie-logo><i class="rex-icon fa-expand" aria-hidden="true"></i><span>${esc(t('Als Logo einpassen'))}</span></button>
+        </div>
         <p class="ie-status ie-status--end">${edited ? `<span><strong>${esc(t('Bearbeitet'))}</strong></span><button type="button" class="ie-link" data-ie-reset>${esc(t('Original wiederherstellen'))}</button>` : `<span>${m.original_size ? `${m.original_size.w} × ${m.original_size.h} px` : ''}</span>`}<a class="ie-link" href="${esc(m.original)}" target="_blank" rel="noopener">${esc(t('Original ansehen'))}</a></p>`;
       // a place for the tools elsewhere in the same view (e.g. below title and metadata), otherwise all in one box
       box.innerHTML = extra ? preview : preview + tools;
       if (extra) { extra.innerHTML = tools; applyCss(extra); }
       applyCss(box);
-      (extra || box).querySelector('details').addEventListener('toggle', (e) => { open_ = e.target.open; });
-    };
-    const setFocus = async (focus, msg, before) => {
-      m = await call(cfg.api, { file: cfg.file, action: 'focus', focus: JSON.stringify(focus) });
-      undo = before; note = msg;
-      render(); changed(cfg.file);
     };
     render();
 
-    let timer = 0;
-    box.addEventListener('keydown', (e) => {
-      const pv = e.target.closest('[data-ie-focus]');
-      const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-      if (!pv || !step) return;
-      e.preventDefault(); e.stopPropagation();
-      const before = m.focus_set ? { ...m.focus } : false, n = e.shiftKey ? 10 : 2, lim = (v) => Math.round(Math.min(100, Math.max(0, v)) * 10) / 10;
-      if (!timer) pv.ieBefore = before;
-      m.focus = { x: lim(m.focus.x + step[0] * n), y: lim(m.focus.y + step[1] * n) };
-      pv.querySelector('.ie-pv__dot').style.cssText = `left:${m.focus.x}%;top:${m.focus.y}%`;
-      clearTimeout(timer);
-      timer = setTimeout(() => { timer = 0; setFocus(m.focus, t('Fokuspunkt gespeichert'), pv.ieBefore).then(() => box.querySelector('[data-ie-focus]')?.focus()).catch(fail); }, 600);
-    });
     const onClick = async (e) => {
       e.stopPropagation();   // media pool views must not treat the click as a selection in their grid
-      const pv = e.target.closest('[data-ie-focus]');
-      const b = e.target.closest('[data-ie-tool],[data-ie-adjust],[data-ie-ratio],[data-ie-undo],[data-ie-nofocus],[data-ie-reset],[data-ie-zoom],[data-ie-logo]');
+      const b = e.target.closest('[data-ie-focus],[data-ie-tool],[data-ie-adjust],[data-ie-reset],[data-ie-zoom],[data-ie-logo]');
       try {
-        if (pv) {
-          const r = pv.querySelector('img').getBoundingClientRect(), pc = (v) => Math.round(Math.min(100, Math.max(0, v * 100)) * 10) / 10;
-          const focus = { x: pc((e.clientX - r.left) / r.width), y: pc((e.clientY - r.top) / r.height) };
-          pv.querySelector('.ie-pv__dot').style.cssText = `left:${focus.x}%;top:${focus.y}%`;
-          await setFocus(focus, t('Fokuspunkt gespeichert'), m.focus_set ? { ...m.focus } : false);
-          return;
-        }
         if (!b) return;
         e.preventDefault();
         if ('ieZoom' in b.dataset) { zoom(m); return; }
-        if ('ieUndo' in b.dataset) { await setFocus(undo || null, t('Rückgängig gemacht'), null); return; }
-        if ('ieNofocus' in b.dataset) { await setFocus(null, t('Fokuspunkt entfernt'), { ...m.focus }); return; }
         let item;
         if ('ieLogo' in b.dataset) {
           const r = await logo({ file: cfg.file, api: cfg.api });
           if (!r) return;
-          m.logo_set = r.logo_set; note = t('Gespeichert'); undo = null; render(); changed(cfg.file);
+          m.logo_set = r.logo_set; note = t('Gespeichert'); render(); changed(cfg.file);
           return;
         }
         if ('ieReset' in b.dataset) {
@@ -190,12 +171,12 @@ function init(scope = document) {
         } else {
           item = b.dataset.ieAdjust
             ? await adjust({ file: cfg.file, api: cfg.api, tab: b.dataset.ieAdjust, focusTab: false })
-            : b.dataset.ieRatio ? await crop({ file: cfg.file, api: cfg.api, ratio: b.dataset.ieRatio, lock: true })
+            : 'ieFocus' in b.dataset ? await focus({ file: cfg.file, api: cfg.api })
             : await open({ file: cfg.file, api: cfg.api, tool: b.dataset.ieTool });
         }
         if (!item) return;
         m = item.ratios ? item : await call(cfg.api, { file: cfg.file, action: 'info' });
-        undo = null; note = t('Gespeichert');
+        note = t('Gespeichert');
         render(); changed(cfg.file);
       } catch (err) {
         fail(err);
@@ -206,7 +187,7 @@ function init(scope = document) {
   });
 }
 
-window.ImageEditor = { open, adjust, crop, logo, init, setLayer, setTexts };
+window.ImageEditor = { open, adjust, crop, focus, logo, init, setLayer, setTexts };
 // REDAXO 5: new markup (PJAX, media pool popups, MediaPlace) – watch the document instead of relying on one event
 const start = () => {
   init(document);

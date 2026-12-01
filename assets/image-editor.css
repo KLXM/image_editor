@@ -302,3 +302,21 @@ body:has(.rex-shell) { --adm-r-box: 0; }
 .ig-field{display:block;margin:0 0 12px;font-weight:400;font-size:13px}
 .ig-field select{display:block;width:100%;margin-top:4px;padding:6px 8px;border:1px solid var(--adm-line);border-radius:4px;background:var(--adm-card);color:inherit}
 .ig-check{display:block;margin:0 0 8px;font-weight:400;font-size:13px}
+
+/* Fokuspunkt & Zuschnitte */
+button.ie-pv{display:block;width:100%;padding:0;border:0;cursor:pointer}
+.ie-tools .ie-tool--wide{grid-column:1/-1}
+@media (min-width:761px){.if .ie-main{grid-template-columns:minmax(0,1fr) min(440px,42vw)}}
+.if .ie-panel{min-width:0}
+.if-stage{display:flex;align-items:center;justify-content:center;padding:20px;overflow:hidden;background:#141518}
+.if-pic{position:relative;display:inline-block;max-width:100%;max-height:100%;line-height:0;cursor:crosshair;touch-action:none}
+.if-pic img{display:block;max-width:100%;max-height:calc(min(900px,100vh - 24px) - 190px);width:auto;height:auto;user-select:none}
+.if-pic:focus-visible{outline:3px solid #8fb4ff;outline-offset:3px}
+.if-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:end;margin:12px 0}
+.if-tile{display:grid;gap:4px;padding:0;border:0;background:none;color:inherit;font:600 12px var(--adm-font);cursor:pointer}
+.if-frame{position:relative;display:block;overflow:hidden;border-radius:4px;background:#e9ebef;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
+.if-frame img{position:absolute;display:block;max-width:none;height:auto;user-select:none}
+.if-tile:hover .if-frame,.if-tile:focus-visible .if-frame{box-shadow:0 0 0 3px var(--adm-a)}
+.if-tile:focus-visible{outline:none}
+.if-tile.is-set .if-label::after{content:"";display:inline-block;width:7px;height:7px;margin-left:5px;border-radius:50%;background:var(--adm-a);vertical-align:1px}
+@media (max-width:760px){.if .ie-main{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.if-pic img{max-height:38vh}}

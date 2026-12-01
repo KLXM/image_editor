@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-beta.7 – 2026-12-01
+
+- **Fokuspunkt & Zuschnitte** in einem Dialog: großes Bild mit verschiebbarem Punkt, alle Formate folgen sofort. Ein Klick auf ein Format öffnet dessen Ausschnitt. Ein Klick auf die Vorschau verstellt den Fokuspunkt nicht mehr.
+
 ## 1.0.0-beta.6 – 2026-12-01
 
 - **Als Logo einpassen**: Logos unterschiedlicher Form (JPG, PNG, WebP, SVG, GIF) in einen Rahmen mit festem Seitenverhältnis. Größe nach optischer Fläche, Leerrand wird erkannt, Rasterbilder werden nie vergrößert. Einstellbar je Logo: Größe, Lage, Innenabstand, Hintergrund, Rand. Ausgabe mit `Logo::html()`, eigene Hintergründe über `IMAGE_EDITOR_LOGO_STYLES`.

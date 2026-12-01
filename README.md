@@ -27,9 +27,8 @@ Andere Fokuspunkt-Metafelder als `med_focuspoint` werden nicht übernommen; der 
 
 ## Bedienung
 
-- **Fokuspunkt:** ins Bild klicken oder Pfeiltasten. Dieser Bereich bleibt in jedem Format sichtbar.
+- **Fokuspunkt & Zuschnitte:** Vorschau anklicken. Im Dialog den Punkt setzen (klicken, ziehen, Pfeiltasten), alle Formate folgen sofort. Klick auf ein Format öffnet dessen Ausschnitt, „Automatisch (Fokuspunkt)“ entfernt ihn. Ändert sich das Bild selbst, werden die Ausschnitte zurückgesetzt.
 - **Werkzeuge** unter der Vorschau. „Original wiederherstellen“ nimmt alles zurück.
-- **Zuschnitte je Format:** Klick auf ein Format öffnet den Ausschnitt. „Automatisch (Fokuspunkt)“ entfernt ihn. Ändert sich das Bild selbst, werden die Ausschnitte zurückgesetzt.
 - **Anpassen:** Doppelklick auf einen Regler setzt ihn zurück.
 
 SVG und GIF lassen sich nicht bearbeiten, nur als Logo einpassen.
