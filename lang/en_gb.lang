@@ -162,3 +162,4 @@ image_editor_fit_size_notice = Pixels (1200 or 1200px), percent (50%) or aspect 
 image_editor_width = Width
 image_editor_height = Height
 image_editor_zoom = Zoom
+image_editor_ui_crop_locked = Crop {ratio}

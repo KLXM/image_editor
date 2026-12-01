@@ -3,7 +3,7 @@
  *
  *   ImageEditor.open({ file, api, tool })   open the dialog → Promise: saved data (item) or undefined
  *   ImageEditor.adjust({ file, api, tab })  dialog "Adjust image" (tab: adjust | focus)
- *   ImageEditor.crop({ file, api, ratio })   crop per aspect ratio (16:9, 4:3 …) – ratio = preselected ratio
+ *   ImageEditor.crop({ file, api, ratio })   crop per aspect ratio (16:9, 4:3 …) – ratio = preselected ratio, lock = no switching
  *   ImageEditor.setLayer(el)                layer for the dialog (e.g. Shadow DOM of an editor); include the CSS there
  *   ImageEditor.init(scope)                 connect toolbars [data-image-editor] in the backend (media pool)
  *
@@ -55,12 +55,13 @@ async function adjust({ file, api, tab = 'adjust' }) {
 }
 
 /** Crop per aspect ratio → Promise: item (after the last saved ratio) or undefined */
-async function crop({ file, api, ratio = '' }) {
+async function crop({ file, api, ratio = '', lock = false }) {
   const m = await call(api, { file, action: 'info' });
   if (m.editable) throw new Error(m.editable);
   return cropImage(m, {
     ratio,
     only: ratio,
+    lock,
     save: (r, rect) => call(api, { file, action: 'crop', ratio: r, rect: JSON.stringify(rect) }),
   });
 }
@@ -120,7 +121,7 @@ function init(scope = document) {
         if (!b) return;
         const item = b.dataset.ieAdjust
           ? await adjust({ file: cfg.file, api: cfg.api, tab: b.dataset.ieAdjust })
-          : b.dataset.ieRatio ? await crop({ file: cfg.file, api: cfg.api, ratio: b.dataset.ieRatio })
+          : b.dataset.ieRatio ? await crop({ file: cfg.file, api: cfg.api, ratio: b.dataset.ieRatio, lock: true })
           : await open({ file: cfg.file, api: cfg.api, tool: b.dataset.ieTool });
         if (!item) return;
         m = item.ratios ? item : await call(cfg.api, { file: cfg.file, action: 'info' });

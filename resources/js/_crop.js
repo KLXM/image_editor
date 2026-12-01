@@ -4,7 +4,7 @@
  * Zoom and pan within the fixed frame of the ratio; per ratio its own crop or "automatic (focal point)".
  * Based on the edited version (crop, rotate … in editImage); the fractions refer to it.
  *
- *   cropImage(m, { ratio, only, save })   m = info() from the server, save(ratio, rect|null) → Promise(item)
+ *   cropImage(m, { ratio, only, lock, save })   lock = only this ratio, no switching; m = info() from the server, save(ratio, rect|null) → Promise(item)
  */
 import { layerBox, applyCss } from './_shadow.js';
 import { t } from './_i18n.js';
@@ -13,10 +13,11 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const $ = (sel, el) => el.querySelector(sel);
 const $$ = (sel, el) => [...el.querySelectorAll(sel)];
 
-export function cropImage(m, { ratio = '', only = '', save }) {
+export function cropImage(m, { ratio = '', only = '', lock = false, save }) {
   return new Promise((resolve) => {
-    const ratios = m.ratios || [];
-    if (!ratios.includes(ratio)) ratio = ratios[0];
+    const all = m.ratios || [];
+    if (!all.includes(ratio)) { ratio = all[0]; lock = false; }
+    const ratios = lock ? [] : all;
     const box = layerBox();
     box.querySelector('#ie-crop')?.remove();
     box.insertAdjacentHTML('beforeend', '<dialog id="ie-crop" class="cr" aria-labelledby="cr-title"></dialog>');
@@ -26,8 +27,8 @@ export function cropImage(m, { ratio = '', only = '', save }) {
     let result;
     dlg.innerHTML = `
       <div class="cr-head">
-        <h2 id="cr-title">${esc(t('Ausschnitt je Format'))} <span>${esc(m.display)}</span></h2>
-        <div class="cr-ratios" role="tablist" aria-label="${esc(t('Bildformat'))}">${ratios.map((r) => `<button type="button" role="tab" data-ratio="${r}"><span class="cr-shape" data-css="aspect-ratio:${r.replace(':', '/')}"></span>${r}${only === r ? ` <em>${esc(t('hier'))}</em>` : ''}</button>`).join('')}</div>
+        <h2 id="cr-title">${lock ? esc(t('Ausschnitt {ratio}', { ratio })) : esc(t('Ausschnitt je Format'))} <span>${esc(m.display)}</span></h2>
+        ${lock ? '' : `<div class="cr-ratios" role="tablist" aria-label="${esc(t('Bildformat'))}">${ratios.map((r) => `<button type="button" role="tab" data-ratio="${r}"><span class="cr-shape" data-css="aspect-ratio:${r.replace(':', '/')}"></span>${r}${only === r ? ` <em>${esc(t('hier'))}</em>` : ''}</button>`).join('')}</div>`}
       </div>
       <div class="cr-view" tabindex="0" aria-label="${esc(t('Bildausschnitt: ziehen zum Verschieben, Mausrad oder Plus/Minus zum Zoomen, Pfeiltasten zum Verschieben'))}">
         <img alt="" draggable="false" src="${esc(m.url)}">
