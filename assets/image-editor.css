@@ -281,3 +281,24 @@ body:has(.rex-shell) { --adm-r-box: 0; }
 .ie-large__close:focus-visible{outline:2px solid #fff}
 .image-editor-tools{margin:0 0 14px}
 .image-editor-tools:empty{display:none}
+
+/* Logo einpassen */
+.ie-tool--wide{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:40px}
+.ig-stage{display:flex;flex-direction:column;gap:20px;align-items:center;justify-content:center;padding:24px;overflow:auto;background:#e9ebef}
+.ig-main{width:min(460px,100%);cursor:grab;touch-action:none}
+.ig-main:active{cursor:grabbing}
+.ig-main:focus-visible{outline:2px solid var(--adm-a);outline-offset:3px}
+.ig-frame{position:relative;display:block;overflow:hidden;outline:1px dashed rgba(0,0,0,.28)}
+.ig-item{position:absolute;display:block;overflow:hidden;transform:translate(-50%,-50%)}
+.ig-item img{position:absolute;display:block;max-width:none;height:auto;user-select:none}
+.ig-others{width:100%;max-width:640px}
+.ig-others p{margin:0 0 6px;font-size:12px;color:#3f4656}
+.ig-others [data-others]{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.ig-others [data-others]>.f-help{grid-column:1/-1}
+.ig-align{display:grid;grid-template-columns:repeat(3,30px);gap:4px;margin:0 0 14px;padding:0;border:0}
+.ig-align legend{margin:0 0 4px;border:0;font-size:13px;color:inherit}
+.ig-align button{width:30px;height:24px;border:1px solid var(--adm-line);border-radius:3px;background:var(--adm-fill);cursor:pointer}
+.ig-align button:hover,.ig-align button:focus-visible{border-color:var(--adm-a);outline:2px solid var(--adm-a)}
+.ig-field{display:block;margin:0 0 12px;font-weight:400;font-size:13px}
+.ig-field select{display:block;width:100%;margin-top:4px;padding:6px 8px;border:1px solid var(--adm-line);border-radius:4px;background:var(--adm-card);color:inherit}
+.ig-check{display:block;margin:0 0 8px;font-weight:400;font-size:13px}

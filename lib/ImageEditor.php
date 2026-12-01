@@ -291,7 +291,7 @@ final class ImageEditor
         $before = self::ops($file);
         $beforeOrig = self::stored($file)['orig'] ?? null;
         // Ausschnitte je Format gelten für die bisherige Fassung – nur behalten, wenn sich an ihr nichts ändert
-        $keep = array_intersect_key(self::stored($file), array_flip($clean == self::ops($file) ? ['fx', 'fit', 'crops'] : ['fx', 'fit']));
+        $keep = array_intersect_key(self::stored($file), array_flip($clean == self::ops($file) ? ['fx', 'fit', 'crops', 'logo'] : ['fx', 'fit', 'logo']));
         $stored = null;
         if ([] !== $clean) {
             [$ow, $oh] = self::render($file, $clean);
@@ -406,7 +406,7 @@ final class ImageEditor
                 Focus::set($file, $p ? ['x' => round($p[0] * 100, 1), 'y' => round($p[1] * 100, 1)] : null);
             }
             self::deleteMaster($file);
-            unset($data['ops'], $data['orig'], $data['crops']);
+            unset($data['ops'], $data['orig'], $data['crops'], $data['logo']['box']);
         }
         self::store($file, $data);
     }
@@ -415,7 +415,7 @@ final class ImageEditor
     public static function reset(string $file): array
     {
         self::save($file, []);
-        self::store($file, []);
+        self::store($file, array_intersect_key(self::stored($file), ['logo' => 1]));
 
         return self::info($file);
     }
@@ -433,6 +433,14 @@ final class ImageEditor
         rex_media_manager::deleteCache($file);
 
         return self::info($file);
+    }
+
+    /** @internal Logo-Einstellungen (Logo::save()), null = entfernen */
+    public static function storeLogo(string $file, ?array $logo): void
+    {
+        $data = self::stored($file);
+        unset($data['logo']);
+        self::store($file, null !== $logo ? $data + ['logo' => $logo] : $data);
     }
 
     /** Angaben speichern (leer = Spalte leeren), Cache des Media Managers leeren */
@@ -507,6 +515,7 @@ final class ImageEditor
             'thumbs' => array_combine(self::CROPS, array_map(static fn (string $r) => self::url($file, 320, $r), self::CROPS)),
             'presets' => Adjust::presets(),
             'editable' => self::editable($media),
+            'logo_set' => Logo::isSet($file),
             'pool' => false,
         ];
     }
@@ -691,7 +700,7 @@ final class ImageEditor
         $why = self::editable($media);
         $h = '<section class="panel panel-default image-editor-panel"><header class="panel-heading"><div class="panel-title"><i class="rex-icon fa-crop"></i> ' . \rex_i18n::msg('image_editor_panel_title') . '</div></header><div class="panel-body">';
         if (null !== $why) {
-            return $h . '<p class="help-block">' . \rex_escape($why) . '</p></div></section>';
+            return $h . '<p class="help-block">' . \rex_escape($why) . '</p>' . self::logoBox($file) . '</div></section>';
         }
 
         return $h . self::box($file) . '</div></section>';
@@ -709,6 +718,18 @@ final class ImageEditor
         return '<div class="image-editor-box' . ($compact ? ' image-editor-box--compact' : '') . '" data-image-editor="' . \rex_escape((string) $config) . '">'
             . '<p class="image-editor-preview"><img src="' . \rex_escape(self::url($file, 640)) . '" alt="" loading="lazy"></p>'
             . '<p class="help-block" data-image-editor-state>' . \rex_i18n::msg('image_editor_loading') . '</p></div>';
+    }
+
+    /** Nur „Als Logo einpassen“ (SVG, GIF) */
+    public static function logoBox(string $file): string
+    {
+        $media = rex_media::get($file);
+        if (!$media || !Logo::supported($media) || null === self::editable($media)) {
+            return '';
+        }
+        $config = json_encode(['file' => $file, 'logo' => true] + self::config(), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+
+        return '<div class="image-editor-box image-editor-box--compact" data-image-editor="' . \rex_escape((string) $config) . '"></div>';
     }
 
     /** MediaPlace mit Erweiterungspunkt: Werkzeuge an der Vorschau statt als eigenes Feld */

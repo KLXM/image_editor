@@ -32,7 +32,7 @@ Andere Fokuspunkt-Metafelder als `med_focuspoint` werden nicht übernommen; der 
 - **Zuschnitte je Format:** Klick auf ein Format öffnet den Ausschnitt. „Automatisch (Fokuspunkt)“ entfernt ihn. Ändert sich das Bild selbst, werden die Ausschnitte zurückgesetzt.
 - **Anpassen:** Doppelklick auf einen Regler setzt ihn zurück.
 
-SVG und GIF lassen sich nicht bearbeiten.
+SVG und GIF lassen sich nicht bearbeiten, nur als Logo einpassen.
 
 ## Ausgabe
 
@@ -48,6 +48,18 @@ ImageEditor::shareUrl('bild.jpg');   // 1200 × 630, JPEG
 ```
 
 Eigene Typen: `image_editor` (ganzes Bild), `image_editor_original`, `_16x9`, `_16x10`, `_21x9`, `_3x2`, `_4x3`, `_1x1`, `_4x5`, `_3x4`; Breiten als `typ__breite`.
+
+## Logos
+
+„Als Logo einpassen“ legt Größe, Lage, Innenabstand, Hintergrund und Rand je Logo fest; ohne Einstellung gilt die Automatik. Das Seitenverhältnis bestimmt die Ausgabe:
+
+```php
+use Klxm\ImageEditor\Logo;
+
+echo Logo::html('logo.svg', '3:2', ['alt' => 'Name', 'sizes' => '300px', 'class' => 'partner']);
+```
+
+SVG bleibt Vektor, GIF bleibt animiert. SVGs werden nicht auf dem Server gerendert; ihr Leerrand wird beim Speichern im Browser gemessen. Für E-Mails ist diese Ausgabe nicht geeignet.
 
 ## Für Entwickler
 

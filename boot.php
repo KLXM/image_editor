@@ -66,7 +66,7 @@ rex_extension::register('MEDIAPLACE_WIDGET_TYPES', static function (rex_extensio
 rex_extension::register('MEDIAPLACE_DETAIL_TOOLS', static function (rex_extension_point $ep): string {
     $file = (string) $ep->getParam('filename');
 
-    return (string) $ep->getSubject() . ('' !== ImageEditor::box($file) ? '<div class="image-editor-box image-editor-box--compact image-editor-tools" data-image-editor-tools="' . rex_escape($file) . '"></div>' : '');
+    return (string) $ep->getSubject() . ('' !== ImageEditor::box($file) ? '<div class="image-editor-box image-editor-box--compact image-editor-tools" data-image-editor-tools="' . rex_escape($file) . '"></div>' : ImageEditor::logoBox($file));
 });
 
 if (rex::isBackend() && rex::getUser()) {
@@ -84,6 +84,6 @@ if (rex::isBackend() && rex::getUser()) {
         // bearbeitbare Bilder: unsere Vorschau (mit Fokuspunkt) ersetzt die des Medienpools
         $panel = ImageEditor::sidebar((string) $ep->getParam('filename'));
 
-        return str_contains($panel, 'data-image-editor=') ? $panel : (string) $ep->getSubject() . $panel;
+        return str_contains($panel, 'image-editor-preview') ? $panel : (string) $ep->getSubject() . $panel;
     });
 }

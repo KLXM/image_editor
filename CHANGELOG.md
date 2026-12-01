@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-beta.6 – 2026-12-01
+
+- **Als Logo einpassen**: Logos unterschiedlicher Form (JPG, PNG, WebP, SVG, GIF) in einen Rahmen mit festem Seitenverhältnis. Größe nach optischer Fläche, Leerrand wird erkannt, Rasterbilder werden nie vergrößert. Einstellbar je Logo: Größe, Lage, Innenabstand, Hintergrund, Rand. Ausgabe mit `Logo::html()`, eigene Hintergründe über `IMAGE_EDITOR_LOGO_STYLES`.
+
 ## 1.0.0-beta.5 – 2026-12-01
 
 - MediaPlace: Vorschau mit Fokuspunkt oben, Werkzeuge unter Titel und Metadaten (`MEDIAPLACE_DETAIL_TOOLS`).

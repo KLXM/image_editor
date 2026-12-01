@@ -1,6 +1,7 @@
 <?php
 
 use Klxm\ImageEditor\ImageEditor;
+use Klxm\ImageEditor\Logo;
 use Klxm\ImageEditor\Texts;
 
 /**
@@ -32,6 +33,8 @@ class rex_api_image_editor extends rex_api_function
                 'save' => ImageEditor::save($file, json_decode(rex_post('ops', 'string', ''), true) ?? []),
                 'adjust' => ImageEditor::saveAdjust($file, rex_post('fx', 'string', ''), json_decode(rex_post('focus', 'string', ''), true), rex_post('fit', 'string', 'cover')),
                 'focus' => ImageEditor::saveFocus($file, json_decode(rex_post('focus', 'string', 'null'), true)),
+                'logo' => Logo::info($file),
+                'logo_save' => Logo::save($file, json_decode(rex_post('settings', 'string', 'null'), true)),
                 'reset' => ImageEditor::reset($file),
                 'crop' => ImageEditor::saveCrop($file, rex_post('ratio', 'string', ''), json_decode(rex_post('rect', 'string', 'null'), true)),
                 default => ImageEditor::info($file),
