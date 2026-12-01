@@ -1,58 +1,62 @@
 /*
- * Ausschnitt je Bildformat (16:9, 4:3 …) – aus KLXM Studio (_media.js → crop(), MIT).
+ * Crop per aspect ratio (16:9, 4:3 …) – from KLXM Studio (_media.js → crop(), MIT).
  *
- * Zoomen und Verschieben im festen Rahmen des Formats; je Format ein eigener Ausschnitt oder „Automatisch (Fokuspunkt)“.
- * Grundlage ist die bearbeitete Fassung (Zuschneiden, Drehen … in editImage), die Anteile beziehen sich darauf.
+ * Zoom and pan within the fixed frame of the ratio; per ratio its own crop or "automatic (focal point)".
+ * Based on the edited version (crop, rotate … in editImage); the fractions refer to it.
  *
- *   cropImage(m, { ratio, only, save })   m = info() des Servers, save(ratio, rect|null) → Promise(item)
+ *   cropImage(m, { ratio, only, lock, save })   lock = only this ratio, no switching; m = info() from the server, save(ratio, rect|null) → Promise(item)
  */
-import { layerBox } from './_shadow.js';
+import { layerBox, applyCss } from './_shadow.js';
+import { t } from './_i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $ = (sel, el) => el.querySelector(sel);
 const $$ = (sel, el) => [...el.querySelectorAll(sel)];
 
-export function cropImage(m, { ratio = '', only = '', save }) {
+export function cropImage(m, { ratio = '', only = '', lock = false, save }) {
   return new Promise((resolve) => {
-    const ratios = m.ratios || [];
-    if (!ratios.includes(ratio)) ratio = ratios[0];
+    const all = m.ratios || [];
+    if (!all.includes(ratio)) { ratio = all[0]; lock = false; }
+    const ratios = lock ? [] : all;
     const box = layerBox();
     box.querySelector('#ie-crop')?.remove();
     box.insertAdjacentHTML('beforeend', '<dialog id="ie-crop" class="cr" aria-labelledby="cr-title"></dialog>');
     const dlg = box.querySelector('#ie-crop');
-    const pending = {};                          // Format → Ausschnitt|null (noch nicht gespeichert)
+    const pending = {};                          // ratio → crop|null (not saved yet)
     const current = (r) => (r in pending ? pending[r] : m.crops?.[r]) || null;
     let result;
     dlg.innerHTML = `
       <div class="cr-head">
-        <h2 id="cr-title">Ausschnitt je Format <span>${esc(m.display)}</span></h2>
-        <div class="cr-ratios" role="tablist" aria-label="Bildformat">${ratios.map((r) => `<button type="button" role="tab" data-ratio="${r}"><span class="cr-shape" style="aspect-ratio:${r.replace(':', '/')}"></span>${r}${only === r ? ' <em>hier</em>' : ''}</button>`).join('')}</div>
+        <h2 id="cr-title">${lock ? esc(t('Ausschnitt {ratio}', { ratio: ratio === 'original' ? t('Original') : ratio })) : esc(t('Ausschnitt je Format'))} <span>${esc(m.display)}</span></h2>
+        ${lock ? '' : `<div class="cr-ratios" role="tablist" aria-label="${esc(t('Bildformat'))}">${ratios.map((r) => `<button type="button" role="tab" data-ratio="${r}"><span class="cr-shape" data-css="aspect-ratio:${r === 'original' ? `${m.width}/${m.height}` : r.replace(':', '/')}"></span>${r === 'original' ? esc(t('Original')) : r}${only === r ? ` <em>${esc(t('hier'))}</em>` : ''}</button>`).join('')}</div>`}
       </div>
-      <div class="cr-view" tabindex="0" aria-label="Bildausschnitt: ziehen zum Verschieben, Mausrad oder Plus/Minus zum Zoomen, Pfeiltasten zum Verschieben">
+      <div class="cr-view" tabindex="0" aria-label="${esc(t('Bildausschnitt: ziehen zum Verschieben, Mausrad oder Plus/Minus zum Zoomen, Pfeiltasten zum Verschieben'))}">
         <img alt="" draggable="false" src="${esc(m.url)}">
         <div class="cr-frame"><i></i><i></i><i></i><i></i></div>
       </div>
       <div class="cr-bar">
-        <button type="button" class="cr-z" data-z="-1" aria-label="Verkleinern">−</button>
-        <input type="range" min="0" max="1000" value="0" aria-label="Zoom" data-zoom>
-        <button type="button" class="cr-z" data-z="1" aria-label="Vergrößern">+</button>
+        <button type="button" class="cr-z" data-z="-1" aria-label="${esc(t('Verkleinern'))}">−</button>
+        <input type="range" min="0" max="1000" value="0" aria-label="${esc(t('Zoom'))}" data-zoom>
+        <button type="button" class="cr-z" data-z="1" aria-label="${esc(t('Vergrößern'))}">+</button>
         <span class="cr-info" aria-live="polite"></span>
         <span class="cr-spacer"></span>
-        <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-reset>Automatisch (Fokuspunkt)</button>
+        <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-reset>${esc(t('Automatisch (Fokuspunkt)'))}</button>
       </div>
       <p class="cr-err" role="alert" hidden></p>
       <div class="cr-foot">
-        <p class="cr-help">Ziehen = verschieben · Mausrad/Trackpad = zoomen · Doppelklick = automatisch</p>
-        <button type="button" class="adm-btn adm-btn--ghost" data-cancel>Abbrechen</button>
-        <button type="button" class="adm-btn adm-btn--primary" data-save>Übernehmen</button>
+        <p class="cr-help">${esc(t('Ziehen = verschieben · Mausrad/Trackpad = zoomen · Doppelklick = automatisch'))}</p>
+        <button type="button" class="adm-btn adm-btn--ghost" data-cancel>${esc(t('Abbrechen'))}</button>
+        <button type="button" class="adm-btn adm-btn--primary" data-save>${esc(t('Übernehmen'))}</button>
       </div>`;
+    applyCss(dlg);
     const view = $('.cr-view', dlg), img = $('img', view), frame = $('.cr-frame', dlg), slider = $('[data-zoom]', dlg), info = $('.cr-info', dlg);
     const W = m.width, H = m.height;
+    const arOf = (r) => { const [a, b] = r === 'original' ? [W, H] : r.split(':').map(Number); return a / b; };
     const focus = m.focus || { x: 50, y: 50 };
     let st = null;                                // { ar, Fw, Fh, fx, fy, k, kMin, kMax, ix, iy }
 
     const layout = () => {
-      const [a, b] = ratio.split(':').map(Number), ar = a / b;
+      const ar = arOf(ratio);
       const Vw = view.clientWidth, Vh = view.clientHeight, pad = 36;
       let Fw = Vw - pad * 2, Fh = Fw / ar;
       if (Fh > Vh - pad * 2) { Fh = Vh - pad * 2; Fw = Fh * ar; }
@@ -81,7 +85,7 @@ export function cropImage(m, { ratio = '', only = '', save }) {
       img.style.cssText = `width:${W * st.k}px;height:${H * st.k}px;transform:translate(${st.ix}px,${st.iy}px)`;
       slider.value = Math.round(Math.log(st.k / st.kMin) / Math.log(st.kMax / st.kMin || 2) * 1000) || 0;
       const r = rect(), pw = Math.round(r.w * W), ph = Math.round(r.h * H);
-      info.textContent = `${pw} × ${ph} px` + (current(ratio) ? '' : ' · automatisch') + (pw < 1200 ? ' · Auflösung knapp für große Bildschirme' : '');
+      info.textContent = `${pw} × ${ph} px` + (current(ratio) ? '' : ' · ' + t('automatisch')) + (pw < 1200 ? ' · ' + t('Auflösung knapp für große Bildschirme') : '');
       info.classList.toggle('is-warn', pw < 1200);
       $$('[data-ratio]', dlg).forEach((b) => {
         b.setAttribute('aria-selected', String(b.dataset.ratio === ratio));
@@ -96,7 +100,7 @@ export function cropImage(m, { ratio = '', only = '', save }) {
     };
     const auto = () => { pending[ratio] = null; center(); apply(); };
 
-    // Ziehen (Maus, Stift, Touch) und Pinch-Zoom
+    // drag (mouse, pen, touch) and pinch zoom
     const pts = new Map(); let pinch = null;
     view.addEventListener('pointerdown', (e) => { view.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); view.classList.add('is-drag'); });
     view.addEventListener('pointermove', (e) => {
@@ -136,7 +140,7 @@ export function cropImage(m, { ratio = '', only = '', save }) {
       const err = $('.cr-err', dlg);
       err.hidden = true;
       try {
-        // nur Formate speichern, die sich wirklich geändert haben
+        // only save ratios that really changed
         const same = (a, b) => (!a && !b) || (a && b && ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - b[k]) < 1e-4));
         for (const [r, rc] of Object.entries(pending)) {
           if (same(rc, m.crops?.[r])) continue;

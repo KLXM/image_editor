@@ -1,14 +1,17 @@
 package: image_editor
-version: '1.0.0-beta3'
-author: Friends Of REDAXO
-supportpage: https://github.com/FriendsOfREDAXO/image_editor
+version: '1.0.0-beta.7'
+author: KLXM Crossmedia
+supportpage: https://github.com/KLXM/image_editor
 
 page:
     hidden: true
 
 requires:
-    php: '>=8.1'
+    php: '>=8.2'
     redaxo: '^5.17'
     packages:
         media_manager: '^2.15'
         mediapool: '^2.13'
+
+console_commands:
+    image_editor:takeover-focuspoint: Klxm\ImageEditor\Command\TakeoverFocuspoint

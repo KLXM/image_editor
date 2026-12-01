@@ -1,17 +1,38 @@
 # Changelog
 
-## 1.0.0-beta3 – 2026-10-14
+## 1.0.0-beta.7 – 2026-12-01
 
-Schlank: Was MediaPlace und focuspoint schon können, ist raus.
-- Entfernt:
-  - Bildbearbeitung (Zuschneiden, Drehen, Spiegeln, Ausrichten, Entzerren) und „Anpassen“ → MediaPlace,
-  - der eigene Fokuspunkt → focuspoint (`med_focuspoint`),
-  - „Rahmen“,
-  - die Typen `image_editor_base` und `image_editor_edit` (werden beim Update gelöscht).
-- Neu: Feldtyp „Zuschnitte je Format“ für die Detailansicht von MediaPlace (wird bei installiertem MediaPlace einmalig
-  angelegt).
-- Ändert sich das Original (andere Maße), werden die Ausschnitte zurückgesetzt.
-- Skript 8 KB statt 42 KB.
+- **Fokuspunkt & Zuschnitte** in einem Dialog: großes Bild mit verschiebbarem Punkt, alle Formate folgen sofort. Ein Klick auf ein Format öffnet dessen Ausschnitt. Ein Klick auf die Vorschau verstellt den Fokuspunkt nicht mehr.
+
+## 1.0.0-beta.6 – 2026-12-01
+
+- **Als Logo einpassen**: Logos unterschiedlicher Form (JPG, PNG, WebP, SVG, GIF) in einen Rahmen mit festem Seitenverhältnis. Größe nach optischer Fläche, Leerrand wird erkannt, Rasterbilder werden nie vergrößert. Einstellbar je Logo: Größe, Lage, Innenabstand, Hintergrund, Rand. Ausgabe mit `Logo::html()`, eigene Hintergründe über `IMAGE_EDITOR_LOGO_STYLES`.
+
+## 1.0.0-beta.5 – 2026-12-01
+
+- MediaPlace: Vorschau mit Fokuspunkt oben, Werkzeuge unter Titel und Metadaten (`MEDIAPLACE_DETAIL_TOOLS`).
+- Vollbild unabhängig vom Backend-CSS zentriert.
+
+## 1.0.0-beta.4 – 2026-12-01
+
+Wieder der volle Umfang, Stand REDAXO 6. Grundlage ist beta2; der schlanke Umfang von beta3 entfällt.
+
+**Achtung:** Der Namensraum heißt wie in REDAXO 6 `Klxm\ImageEditor` (vorher `FriendsOfRedaxo\ImageEditor`). PHP ab 8.2.
+
+### Neu
+- **Ersetzt das AddOn focuspoint**: stellt `focuspoint_fit` bereit, bestehende Media-Manager-Typen, media_srcset und builder laufen weiter. Werte bleiben in `med_focuspoint`. Übernahme mit `image_editor:takeover-focuspoint`.
+- Bearbeitung, eigener Ausschnitt und Anpassung wirken in **allen** Media-Manager-Typen (Ausnahmen: Einstellung `exclude_types`).
+- Format **Original** bei den Zuschnitten und im Werkzeug „Zuschneiden“.
+- **Regler** mit Farbverlauf: Lichter, Tiefen, Schwarz- und Weißpunkt, Mitteltöne, Farbtemperatur, Tönung, Vignette; Weißabgleich mit Pipette, automatische Tonwerte.
+- Kompakte Werkzeuge an der Vorschau, Rückgängig beim Fokuspunkt, „Original wiederherstellen“, Deutsch und Englisch.
+- MediaPlace: ab 3.3 über `MEDIAPLACE_DETAIL_PREVIEW` direkt an der Vorschau, sonst als Feld.
+- Typen `image_editor_share` (1200 × 630) und `image_editor_backdrop`.
+
+### Behoben
+- Ersetzte Dateien werden am Inhalt erkannt: neu berechnet oder verworfen, was nicht mehr passt.
+- Der Fokuspunkt wandert beim Drehen, Spiegeln und Zuschneiden mit.
+- Adressen ändern sich mit Fokuspunkt und Bearbeitung (Browser-Cache).
+- Über eine Kachel geöffnet ist das Format im Ausschnitt-Dialog fest.
 
 ## 1.0.0-beta2 – 2026-10-14
 
