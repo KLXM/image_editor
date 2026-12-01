@@ -273,8 +273,11 @@ body:has(.rex-shell) { --adm-r-box: 0; }
 .ie-zoom:hover{background:rgba(128,134,150,.14)}
 .ie-zoom:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .image-editor-box--compact .ie-status{margin:0}
-.ie-large{width:auto;max-width:96vw;max-height:96vh;padding:0;border:0;background:none;overflow:visible}
+.ie-large{box-sizing:border-box;position:fixed;inset:0;width:100vw;max-width:none;height:100vh;height:100dvh;max-height:none;margin:0;padding:24px;border:0;background:none;overflow:hidden;cursor:zoom-out}
+.ie-large[open]{display:flex;align-items:center;justify-content:center}
 .ie-large::backdrop{background:rgba(0,0,0,.82)}
-.ie-large img{display:block;max-width:96vw;max-height:94vh;width:auto;height:auto;cursor:zoom-out}
+.ie-large img{display:block;flex:0 1 auto;min-width:0;min-height:0;max-width:100%;max-height:100%;width:auto;height:auto;margin:0;object-fit:contain}
 .ie-large__close{position:fixed;top:14px;right:18px;width:44px;height:44px;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:28px;line-height:1;cursor:pointer}
 .ie-large__close:focus-visible{outline:2px solid #fff}
+.image-editor-tools{margin:0 0 14px}
+.image-editor-tools:empty{display:none}

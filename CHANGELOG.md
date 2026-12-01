@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.5 – 2026-12-01
+
+- MediaPlace: Vorschau mit Fokuspunkt oben, Werkzeuge unter Titel und Metadaten (`MEDIAPLACE_DETAIL_TOOLS`).
+- Vollbild unabhängig vom Backend-CSS zentriert.
+
 ## 1.0.0-beta.4 – 2026-12-01
 
 Wieder der volle Umfang, Stand REDAXO 6. Grundlage ist beta2; der schlanke Umfang von beta3 entfällt.

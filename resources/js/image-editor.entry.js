@@ -99,25 +99,30 @@ function init(scope = document) {
     let m, undo = null, open_ = !cfg.compact, note = '';
     try { m = await call(cfg.api, { file: cfg.file, action: 'info' }); } catch (err) { fail(err); return; }
 
+    const extra = cfg.compact ? document.querySelector(`[data-image-editor-tools="${CSS.escape(cfg.file)}"]`) : null;
     const render = () => {
       const f = m.focus || { x: 50, y: 50 };
       const labels = { ...LABELS(), adjust: t('Anpassen') };
       const own = Object.keys(m.crops || {}).length;
       const edited = !!(m.edit || m.fx || own);
       const active = { adjust: !!m.fx, crop: !!m.edit?.crop, rotate: !!m.edit?.rot, flip: !!(m.edit?.flip_h || m.edit?.flip_v), straighten: !!m.edit?.angle, perspective: !!m.edit?.quad };
-      box.innerHTML = `
+      const preview = `
         <div class="ie-pv" data-ie-focus tabindex="0" role="group" aria-label="${esc(t('Fokuspunkt: klicken oder Pfeiltasten'))}" title="${esc(t('Ins Bild klicken: Fokuspunkt setzen'))}">
           <img src="${esc(m.url)}" alt="" draggable="false"><span class="ie-pv__dot${m.focus_set ? '' : ' is-auto'}" data-css="left:${f.x}%;top:${f.y}%"></span>
         </div>
-        <p class="ie-status"><span data-image-editor-state aria-live="polite">${esc(note || (m.focus_set ? t('Fokuspunkt gesetzt') : t('Ins Bild klicken: Fokuspunkt setzen')))}</span><span class="ie-status__acts">${undo !== null ? `<button type="button" class="ie-link" data-ie-undo>${esc(t('Rückgängig'))}</button>` : m.focus_set ? `<button type="button" class="ie-link" data-ie-nofocus>${esc(t('Fokuspunkt entfernen'))}</button>` : ''}<button type="button" class="ie-zoom" data-ie-zoom title="${esc(t('Vergrößern'))}" aria-label="${esc(t('Vergrößern'))}"><i class="rex-icon fa-up-right-and-down-left-from-center" aria-hidden="true"></i></button></span></p>
+        <p class="ie-status"><span data-image-editor-state aria-live="polite">${esc(note || (m.focus_set ? t('Fokuspunkt gesetzt') : t('Ins Bild klicken: Fokuspunkt setzen')))}</span><span class="ie-status__acts">${undo !== null ? `<button type="button" class="ie-link" data-ie-undo>${esc(t('Rückgängig'))}</button>` : m.focus_set ? `<button type="button" class="ie-link" data-ie-nofocus>${esc(t('Fokuspunkt entfernen'))}</button>` : ''}<button type="button" class="ie-zoom" data-ie-zoom title="${esc(t('Vergrößern'))}" aria-label="${esc(t('Vergrößern'))}"><i class="rex-icon fa-up-right-and-down-left-from-center" aria-hidden="true"></i></button></span></p>`;
+      const tools = `
         <div class="ie-tools" role="toolbar" aria-label="${esc(t('Bild bearbeiten'))}">${[...EDIT_TOOLS, 'adjust'].map((k) => `<button type="button" class="ie-tool${active[k] ? ' is-active' : ''}" ${k === 'adjust' ? 'data-ie-adjust="adjust"' : `data-ie-tool="${k}"`}><i class="rex-icon ${ICONS[k] || ''}" aria-hidden="true"></i><span>${esc(labels[k])}</span></button>`).join('')}</div>
         <details class="ie-more"${open_ ? ' open' : ''}><summary>${esc(t('Zuschnitte je Format'))}${own ? ` <span class="ie-count">${own}</span>` : ''}</summary>
           <div class="ie-thumbs">${(m.ratios || []).map((r) => `<button type="button" class="ie-thumb${m.crops?.[r] ? ' is-set' : ''}" data-ie-ratio="${r}" title="${esc(m.crops?.[r] ? t('Eigener Ausschnitt') : t('Automatisch (Fokuspunkt)'))}">
             <span class="ie-thumb__img" data-css="aspect-ratio:${r === 'original' ? `${m.width}/${m.height}` : r.replace(':', '/')}"><img src="${esc(m.thumbs?.[r] || '')}" alt="" loading="lazy"></span><span class="ie-thumb__r">${r === 'original' ? esc(t('Original')) : r}</span></button>`).join('')}</div>
         </details>
         <p class="ie-status ie-status--end">${edited ? `<span><strong>${esc(t('Bearbeitet'))}</strong></span><button type="button" class="ie-link" data-ie-reset>${esc(t('Original wiederherstellen'))}</button>` : `<span>${m.original_size ? `${m.original_size.w} × ${m.original_size.h} px` : ''}</span>`}<a class="ie-link" href="${esc(m.original)}" target="_blank" rel="noopener">${esc(t('Original ansehen'))}</a></p>`;
+      // a place for the tools elsewhere in the same view (e.g. below title and metadata), otherwise all in one box
+      box.innerHTML = extra ? preview : preview + tools;
+      if (extra) { extra.innerHTML = tools; applyCss(extra); }
       applyCss(box);
-      box.querySelector('details').addEventListener('toggle', (e) => { open_ = e.target.open; });
+      (extra || box).querySelector('details').addEventListener('toggle', (e) => { open_ = e.target.open; });
     };
     const setFocus = async (focus, msg, before) => {
       m = await call(cfg.api, { file: cfg.file, action: 'focus', focus: JSON.stringify(focus) });
@@ -139,7 +144,7 @@ function init(scope = document) {
       clearTimeout(timer);
       timer = setTimeout(() => { timer = 0; setFocus(m.focus, t('Fokuspunkt gespeichert'), pv.ieBefore).then(() => box.querySelector('[data-ie-focus]')?.focus()).catch(fail); }, 600);
     });
-    box.addEventListener('click', async (e) => {
+    const onClick = async (e) => {
       e.stopPropagation();   // media pool views must not treat the click as a selection in their grid
       const pv = e.target.closest('[data-ie-focus]');
       const b = e.target.closest('[data-ie-tool],[data-ie-adjust],[data-ie-ratio],[data-ie-undo],[data-ie-nofocus],[data-ie-reset],[data-ie-zoom]');
@@ -173,7 +178,9 @@ function init(scope = document) {
       } catch (err) {
         fail(err);
       }
-    });
+    };
+    box.addEventListener('click', onClick);
+    extra?.addEventListener('click', onClick);
   });
 }
 
