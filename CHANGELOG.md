@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.0-beta.4 – 2026-12-01
+
+Wieder der volle Umfang, Stand REDAXO 6. Grundlage ist beta2; der schlanke Umfang von beta3 entfällt.
+
+**Achtung:** Der Namensraum heißt wie in REDAXO 6 `Klxm\ImageEditor` (vorher `FriendsOfRedaxo\ImageEditor`). PHP ab 8.2.
+
+### Neu
+- **Ersetzt das AddOn focuspoint**: stellt `focuspoint_fit` bereit, bestehende Media-Manager-Typen, media_srcset und builder laufen weiter. Werte bleiben in `med_focuspoint`. Übernahme mit `image_editor:takeover-focuspoint`.
+- Bearbeitung, eigener Ausschnitt und Anpassung wirken in **allen** Media-Manager-Typen (Ausnahmen: Einstellung `exclude_types`).
+- Format **Original** bei den Zuschnitten und im Werkzeug „Zuschneiden“.
+- **Regler** mit Farbverlauf: Lichter, Tiefen, Schwarz- und Weißpunkt, Mitteltöne, Farbtemperatur, Tönung, Vignette; Weißabgleich mit Pipette, automatische Tonwerte.
+- Kompakte Werkzeuge an der Vorschau, Rückgängig beim Fokuspunkt, „Original wiederherstellen“, Deutsch und Englisch.
+- MediaPlace: ab 3.3 über `MEDIAPLACE_DETAIL_PREVIEW` direkt an der Vorschau, sonst als Feld.
+- Typen `image_editor_share` (1200 × 630) und `image_editor_backdrop`.
+
+### Behoben
+- Ersetzte Dateien werden am Inhalt erkannt: neu berechnet oder verworfen, was nicht mehr passt.
+- Der Fokuspunkt wandert beim Drehen, Spiegeln und Zuschneiden mit.
+- Adressen ändern sich mit Fokuspunkt und Bearbeitung (Browser-Cache).
+- Über eine Kachel geöffnet ist das Format im Ausschnitt-Dialog fest.
+
 ## 1.0.0-beta2 – 2026-10-14
 
 Ideen aus media_srcset übernommen:

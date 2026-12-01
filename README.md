@@ -1,112 +1,62 @@
-# image_editor – Bilder bearbeiten für REDAXO 5
+# image_editor für REDAXO 5
 
-Zerstörungsfreie Bildbearbeitung für den Medienpool (aus KLXM Studio, MIT).
+> **Zweig `5.x` = REDAXO 5.** Die Version für REDAXO 6 liegt im Zweig [`main`](https://github.com/KLXM/image_editor).
 
-> **Zweig `5.x` = REDAXO 5.** Die Version für REDAXO 6 liegt im Zweig
-> [`main`](https://github.com/FriendsOfREDAXO/image_editor). Oberfläche und Funktionen sind gleich.
-
-- **Zuschneiden, Drehen, Spiegeln, Ausrichten, Entzerren.** Das Original bleibt unverändert; gespeichert werden nur die
-  Schritte.
-- **Fokuspunkt:** ins Bild klicken. Dieser Bereich bleibt in jedem Format sichtbar.
-- **Zuschnitte je Format** (16:9, 16:10, 21:9, 3:2, 4:3, 1:1, 4:5, 3:4): Reicht der Fokuspunkt nicht, legst du je Format
-  selbst fest, welcher Ausschnitt zu sehen ist.
-- **Anpassen:** Effekte, Sättigung, Helligkeit, Kontrast, Schärfe.
-- **Darstellung im Rahmen:** füllen, einpassen oder Originalformat.
-- **[media_negotiator](https://github.com/FriendsOfREDAXO/media_negotiator):** Ist es installiert, bekommt jeder
-  Browser AVIF oder WebP (sonst immer WebP). Der Cache wird je Format getrennt.
+Bilder im Medienpool bearbeiten, ohne das Original zu ändern: **Zuschneiden, Drehen, Spiegeln, Ausrichten, Entzerren, Anpassen**, dazu **Fokuspunkt** und **eigener Ausschnitt je Format**. Gespeichert werden nur die Schritte.
 
 ## Installation
 
-Den Inhalt dieses Zweigs als Ordner `redaxo/src/addons/image_editor` ablegen (ZIP:
-[5.x herunterladen](https://github.com/FriendsOfREDAXO/image_editor/archive/refs/heads/5.x.zip)) und im Backend unter
-AddOns installieren. Optional vorher [media_negotiator](https://github.com/FriendsOfREDAXO/media_negotiator) installieren.
+1. Den Inhalt dieses Zweigs als Ordner `image_editor` zu den AddOns legen und im Backend installieren.
+2. Empfohlen: [media_negotiator](https://github.com/FriendsOfREDAXO/media_negotiator) (AVIF/WebP), [media_srcset](https://github.com/FriendsOfREDAXO/media_srcset), [MediaPlace](https://github.com/FriendsOfREDAXO/mediaplace) ab 3.3.
 
-## Voraussetzungen
+Voraussetzungen: REDAXO ab 5.17, PHP ab 8.2 mit GD. Imagick ist optional.
 
-REDAXO ab 5.17 mit Media Manager und Medienpool, PHP ab 8.1 mit GD (WebP; AVIF über media_negotiator).
+## Umstieg von focuspoint
+
+image_editor nutzt dieselbe Spalte `med_focuspoint` und stellt den Effekt `focuspoint_fit` bereit, solange focuspoint nicht aktiv ist. Bestehende Typen liefern dieselben Bilder.
+
+**Wichtig:** Die Deinstallation von focuspoint löscht das Metafeld samt allen Fokuspunkten. Deshalb in dieser Reihenfolge:
+
+```bash
+bin/console image_editor:takeover-focuspoint            # Probelauf
+bin/console image_editor:takeover-focuspoint --apply    # Sicherung + Übernahme
+bin/console package:uninstall focuspoint
+```
+
+Andere Fokuspunkt-Metafelder als `med_focuspoint` werden nicht übernommen; der Befehl bricht dann ab.
 
 ## Bedienung
 
-Medienpool → Bild öffnen → rechts **„Bild bearbeiten“**:
-1. Vorschau anklicken: **Fokuspunkt** setzen.
-2. Werkzeuge **Zuschneiden … Entzerren** öffnen den Bildeditor.
-3. **Zuschnitte je Format:** Klick auf ein Format öffnet den Ausschnitt.
-   - Ziehen verschiebt, Mausrad zoomt.
-   - „Automatisch (Fokuspunkt)“ nimmt den eigenen Ausschnitt wieder weg.
-   - Ein Punkt am Format zeigt einen eigenen Ausschnitt.
-4. **Anpassen …** und **Rahmen …** für Effekte bzw. Darstellung.
+- **Fokuspunkt:** ins Bild klicken oder Pfeiltasten. Dieser Bereich bleibt in jedem Format sichtbar.
+- **Werkzeuge** unter der Vorschau. „Original wiederherstellen“ nimmt alles zurück.
+- **Zuschnitte je Format:** Klick auf ein Format öffnet den Ausschnitt. „Automatisch (Fokuspunkt)“ entfernt ihn. Ändert sich das Bild selbst, werden die Ausschnitte zurückgesetzt.
+- **Anpassen:** Doppelklick auf einen Regler setzt ihn zurück.
 
-Ändert sich das Bild selbst (Zuschneiden, Drehen …), werden die Ausschnitte je Format zurückgesetzt.
+SVG und GIF lassen sich nicht bearbeiten.
 
-## In Modulen und Templates
+## Ausgabe
+
+Bearbeitung, Ausschnitte (über `focuspoint_fit` und Sets mit Seitenverhältnis) und Anpassung wirken in allen Media-Manager-Typen. Direkte Adressen wie `/media/bild.jpg` zeigen das Original. Typen ausnehmen: Einstellung `image_editor/exclude_types` (Liste von Typnamen).
 
 ```php
-use FriendsOfRedaxo\ImageEditor\ImageEditor;
+use Klxm\ImageEditor\ImageEditor;
 
-// Bild im Format 16:9 – eigener Ausschnitt der Redaktion, sonst um den Fokuspunkt; srcset mit allen Breiten
 echo ImageEditor::img('REX_MEDIA[1]', '(min-width: 1200px) 600px, 100vw', '16:9');
-
-// ohne Format (bearbeitete Fassung im eigenen Seitenverhältnis)
-echo ImageEditor::img('REX_MEDIA[1]', '100vw');
-
-// eigene Attribute; 'alt' überschreibt den Alt-Text, 'priority' für das wichtigste Bild der Seite (LCP)
-echo ImageEditor::img('REX_MEDIA[1]', '100vw', '21:9', ['class' => 'hero', 'alt' => 'Unser Team', 'priority' => true]);
-
-// anderes Format je Bildschirmbreite (Art Direction) – jedes Format mit eigenem Ausschnitt
 echo ImageEditor::picture('REX_MEDIA[1]', '16:9', ['(max-width: 639px)' => '4:5'], '100vw');
-
-// nur Adressen
-ImageEditor::url('bild.jpg', 960, '4:3');   // eine Breite
-ImageEditor::srcset('bild.jpg', '4:3');     // alle Breiten
+ImageEditor::url('bild.jpg', 960, '4:3');
+ImageEditor::shareUrl('bild.jpg');   // 1200 × 630, JPEG
 ```
 
-Was `img()` und `picture()` setzen:
-- `width` und `height` (der Browser reserviert den Platz),
-- `loading="lazy" decoding="async"`, mit `priority` stattdessen `loading="eager" fetchpriority="high"`,
-- den **Alt-Text** nach derselben Regel wie media_srcset: übergeben > MediaPlace > `med_alt` > leer. Der Titel ist kein
-  Alt-Text; ohne Alt-Text gibt es `alt="" role="presentation"`.
-- Das `srcset` reicht bis zur tatsächlichen Breite der Quelle, jeder Descriptor stimmt mit der Datei überein.
-
-Formate: `16:9`, `16:10`, `21:9`, `3:2`, `4:3`, `1:1`, `4:5`, `3:4`.
-
-## Media Manager
-
-| Typ | Inhalt |
-|---|---|
-| `image_editor` | bearbeitete Fassung, volle Größe |
-| `image_editor_16x9`, `_16x10`, `_21x9`, `_3x2`, `_4x3`, `_1x1`, `_4x5`, `_3x4` | im Format |
-| `image_editor_base` | Vorschau ohne Anpassung (für den Dialog) |
-| `image_editor_edit` | nur die bearbeitete Fassung, ohne Formatumwandlung – als Vorverarbeitung für andere Typen |
-
-- Breiten werden als `typ__breite` angefragt, z. B. `image_editor_16x9__640` (320, 640, 960, 1280, 1920, 2560).
-  Andere Breiten werden auf die nächste Stufe aufgerundet (`__700` liefert 960). Vergrößert wird nie.
-  Diese Schreibweise kennen auch media_negotiator und media_srcset.
-- Jeder Typ hat zwei Effekte:
-  - **„Bildeditor“**: bearbeitete Fassung, Format, Breite, Anpassung,
-  - danach **media_negotiator**, ohne media_negotiator „Bildformat: WebP“.
-- Wird media_negotiator nachträglich installiert oder entfernt, gleicht das AddOn seine Typen beim nächsten Aufruf des
-  Backends an.
-- Den Effekt „Bildeditor“ kannst du auch in eigenen Typen verwenden. Er gehört an die erste Stelle.
-
-## Zusammenspiel mit anderen AddOns
-
-| AddOn | Zusammenspiel |
-|---|---|
-| [media_negotiator](https://github.com/FriendsOfREDAXO/media_negotiator) | AVIF/WebP je Browser, Cache je Format getrennt (sonst WebP) |
-| [focuspoint](https://github.com/FriendsOfREDAXO/focuspoint) | Der Fokuspunkt aus dem Bildeditor wird in `med_focuspoint` mitgeschrieben, dann folgen auch focuspoint-Typen ihm. Ein vorhandener focuspoint-Wert gilt, solange im Bildeditor keiner gesetzt ist. |
-| [media_srcset](https://github.com/FriendsOfREDAXO/media_srcset) | Die Sets folgen dem Fokuspunkt (über focuspoint). Mit `'chain' => 'image_editor_edit'` bekommt ein Set auch Zuschnitt, Drehung und Anpassung aus dem Bildeditor; eigene Ausschnitte je Format gelten nur in den Typen `image_editor_*`. Für den Alt-Text nutzt image_editor die Regel von media_srcset. |
+Eigene Typen: `image_editor` (ganzes Bild), `image_editor_original`, `_16x9`, `_16x10`, `_21x9`, `_3x2`, `_4x3`, `_1x1`, `_4x5`, `_3x4`; Breiten als `typ__breite`.
 
 ## Für Entwickler
 
-- Speicher: Spalte `rex_media.image_editor` (JSON: `ops`, `orig`, `fx`, `focus`, `fit`, `crops`, `at`). Die bearbeitete
-  Fassung liegt unter `redaxo/data/addons/image_editor/master/`.
-- API: `index.php?rex-api-call=image_editor` (POST `file`, `action` = `info`, `save`, `adjust`, `crop`). Es gelten die
-  Rechte des Medienpools.
-- Oberfläche: `assets/image-editor.js` und `.css`, identisch mit der Version für REDAXO 6; Quellen dort unter
-  `resources/js`.
-- Test-Umgebung: `docker compose -f tests/compose.yml up -d`, dann `redaxo/src/addons/image_editor` → `/addon` verlinken
-  (Anleitung in der Datei).
+- Speicher: Spalte `rex_media.image_editor` (JSON), bearbeitete Fassung im Datenordner des AddOns, Fokuspunkt in `med_focuspoint`.
+- API: `index.php?rex-api-call=image_editor` (`action` = `info`, `save`, `adjust`, `crop`, `focus`, `reset`), Rechte des Medienpools.
+- Nach jeder Änderung: DOM-Ereignis `media:changed` mit `detail.filename`.
+- JS: `ImageEditor.crop({ file, api, ratio, lock })`, `.open()`, `.adjust()`.
+- Bauen: `npx esbuild@0.25.0 resources/js/image-editor.entry.js --bundle --minify --format=iife --target=es2020 --outfile=assets/image-editor.js`
 
 ## Lizenz
 
-MIT – siehe [LICENSE](LICENSE). Bildeditor aus [KLXM Studio](https://github.com/KLXM-Opensource/studio) (MIT).
+MIT – siehe [LICENSE](LICENSE). Bildeditor aus [KLXM Studio](https://github.com/KLXM-Opensource/studio) (MIT), Zuschnitt um den Fokuspunkt aus [focuspoint](https://github.com/FriendsOfREDAXO/focuspoint) (MIT), Tonwertrechnung aus [MediaPlace](https://github.com/FriendsOfREDAXO/mediaplace) (MIT).
