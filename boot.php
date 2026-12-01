@@ -42,18 +42,16 @@ rex_extension::register('MEDIA_MANAGER_FILTERSET', static function (rex_extensio
     return ImageEditor::withAdjust((array) $ep->getSubject(), (string) $ep->getParam('rex_media_type'), rex_media_manager::getMediaFile());
 }, rex_extension::LATE);
 
-// Original ersetzt (andere Maße) oder gelöscht: Bearbeitung passt nicht mehr
-rex_extension::register('MEDIA_UPDATED', static function (rex_extension_point $ep): void {
-    $file = (string) $ep->getParam('filename');
-    $orig = ImageEditor::stored($file)['orig'] ?? null;
-    $media = rex_media::get($file);
-    if ($orig && $media && !in_array([(int) $media->getWidth(), (int) $media->getHeight()], [[$orig['w'], $orig['h']], [$orig['h'], $orig['w']]], true)) {
-        ImageEditor::forget($file);
-    }
-});
+// Datei ersetzt: am Inhalt erkannt (auch bei gleichen Maßen)
+rex_extension::register('MEDIA_UPDATED', static fn (rex_extension_point $ep) => ImageEditor::sourceChanged((string) $ep->getParam('filename')));
 rex_extension::register('MEDIA_DELETED', static fn (rex_extension_point $ep) => ImageEditor::forget((string) $ep->getParam('filename')));
 
-// MediaPlace: Werkzeuge in der Detailansicht
+// MediaPlace: Werkzeuge an der Vorschau (ein Bild, ein Ort); ältere Fassungen ohne diesen Punkt bekommen ein Feld
+rex_extension::register('MEDIAPLACE_DETAIL_PREVIEW', static function (rex_extension_point $ep): string {
+    $html = ImageEditor::mediaplacePreview((string) $ep->getParam('filename'));
+
+    return '' !== $html ? $html : (string) $ep->getSubject();
+});
 rex_extension::register('MEDIAPLACE_WIDGET_TYPES', static function (rex_extension_point $ep): array {
     $types = $ep->getSubject();
     $types['image_editor'] = [

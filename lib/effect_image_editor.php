@@ -18,7 +18,7 @@ class rex_effect_image_editor extends rex_effect_abstract
             return;   // Vektorgrafiken und Animationen unverändert
         }
         $ratio = (string) ($this->params['ratio'] ?? '');
-        $ratio = in_array($ratio, [...ImageEditor::RATIOS, ImageEditor::SHARE_RATIO], true) ? $ratio : '';
+        $ratio = in_array($ratio, [...ImageEditor::CROPS, ImageEditor::SHARE_RATIO], true) ? $ratio : '';
         $mode = (string) ($this->params['mode'] ?? '');
         $width = max(0, (int) ($this->params['width'] ?? 0));
         $fx = 'no' !== ($this->params['adjust'] ?? 'yes') ? ImageEditor::fx($file) : '';
@@ -94,7 +94,7 @@ class rex_effect_image_editor extends rex_effect_abstract
                 'label' => 'Format',
                 'name' => 'ratio',
                 'type' => 'select',
-                'options' => ['', ...ImageEditor::RATIOS],
+                'options' => ['', ...ImageEditor::CROPS],
                 'default' => '',
                 'notice' => 'Leer = Seitenverhältnis des Bildes. Sonst eigener Ausschnitt der Redaktion bzw. um den Fokuspunkt.',
             ],
@@ -116,7 +116,7 @@ class rex_effect_image_editor extends rex_effect_abstract
                 'label' => 'Sonderform',
                 'name' => 'mode',
                 'type' => 'select',
-                'options' => ['', 'share', 'backdrop', 'adjust'],
+                'options' => ['', 'share', 'backdrop', 'adjust', 'crop'],
                 'default' => '',
             ],
         ];

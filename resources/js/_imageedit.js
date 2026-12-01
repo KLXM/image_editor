@@ -14,7 +14,7 @@ import { ask } from './_bar.js';
 const d = document;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const EDIT_TOOLS = ['crop', 'rotate', 'flip', 'straighten', 'perspective'];
-export const EDIT_RATIOS = ['free', '1:1', '4:3', '3:2', '16:9', '16:10', '4:5', '9:16'];
+export const EDIT_RATIOS = ['free', 'original', '1:1', '4:3', '3:2', '16:9', '16:10', '4:5', '9:16'];
 const MAX_ANGLE = 45;
 const PREVIEW_MAX = 1600;   // longest edge of the preview copy
 const PERSP_MAX = 1100;     // longest edge of the perspective-corrected preview
@@ -80,11 +80,11 @@ function convex(p) {
   }
   return sign > 0;
 }
-const ratioOf = r => { const [a, b] = String(r).split(':').map(Number); return a && b ? a / b : 0; };
+const ratioOf = (r, w = 0, h = 0) => { if (r === 'original') return w && h ? w / h : 0; const [a, b] = String(r).split(':').map(Number); return a && b ? a / b : 0; };
 /** Crop in pixels (exact aspect ratio) */
 function cropRect(w, h, c) {
   let pw = Math.max(1, Math.round(c.w * w)), ph = Math.max(1, Math.round(c.h * h));
-  const ar = ratioOf(c.ratio);
+  const ar = ratioOf(c.ratio, w, h);
   if (ar) {
     ph = Math.max(1, Math.round(pw / ar));
     if (ph > h) { ph = h; pw = Math.max(1, Math.round(ph * ar)); }
@@ -131,7 +131,7 @@ export function editLabel(e) {
   if (!e) return '';
   const n = v => String(v).replace('.', ',');
   return [e.quad && t('Entzerrt'), (e.flip_h || e.flip_v) && t('Gespiegelt'), e.rot && t('Gedreht {deg}°', { deg: e.rot }),
-    e.angle && t('Ausgerichtet {deg}°', { deg: n(e.angle) }), e.crop && t('Zugeschnitten {ratio}', { ratio: e.crop.ratio === 'free' ? t('frei') : e.crop.ratio })]
+    e.angle && t('Ausgerichtet {deg}°', { deg: n(e.angle) }), e.crop && t('Zugeschnitten {ratio}', { ratio: e.crop.ratio === 'free' ? t('frei') : e.crop.ratio === 'original' ? t('Original') : e.crop.ratio })]
     .filter(Boolean).join(' · ');
 }
 
@@ -401,7 +401,7 @@ export function editImage(m, opts = {}) {
       crop: () => `<h3>${esc(L.crop)}</h3>
         <p class="ie-help">${esc(t('Rahmen ziehen oder an den Ecken ändern. Wirkt auf das gedrehte und entzerrte Bild. Der Fokuspunkt bleibt erhalten.'))}</p>
         <fieldset class="ie-ratios"><legend>${esc(t('Seitenverhältnis'))}</legend>
-          ${EDIT_RATIOS.map(r => `<button type="button" data-ratio="${r}" aria-pressed="${st.ratio === r}"><span class="ie-shape"${r === 'free' ? '' : ` data-ar="${r}"`}></span>${esc(r === 'free' ? t('Frei') : r)}</button>`).join('')}
+          ${EDIT_RATIOS.map(r => `<button type="button" data-ratio="${r}" aria-pressed="${st.ratio === r}"><span class="ie-shape"${r === 'free' ? '' : ` data-ar="${r}"`}></span>${esc(r === 'free' ? t('Frei') : r === 'original' ? t('Original') : r)}</button>`).join('')}
         </fieldset>
         ${hadCrops ? `<p class="ie-note">${esc(t('Eigene Zuschnitte je Format (16:9, 4:3 …) werden beim Speichern zurückgesetzt, weil sich das Bild ändert.'))}</p>` : ''}
         <div class="ie-acts">${reset(t('Zuschnitt zurücksetzen'), 'crop')}</div>`,
@@ -435,7 +435,7 @@ export function editImage(m, opts = {}) {
       $$('[role=tab]').forEach(b => { const on = b.dataset.tool === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; if (on && focusTab) b.focus(); });
       panel.setAttribute('aria-labelledby', 'ie-tab-' + k);
       panel.innerHTML = PANELS[k]();
-      panel.querySelectorAll('[data-ar]').forEach(el => { el.style.aspectRatio = el.dataset.ar.replace(':', '/'); });
+      panel.querySelectorAll('[data-ar]').forEach(el => { el.style.aspectRatio = el.dataset.ar === 'original' ? `${m.original_size?.w || 3}/${m.original_size?.h || 2}` : el.dataset.ar.replace(':', '/'); });
       syncPanel();
       render();
     }
@@ -461,14 +461,14 @@ export function editImage(m, opts = {}) {
       st.rot = (st.rot + (dir > 0 ? 90 : 270)) % 360;
       const c = st.crop;
       if (c) st.crop = dir > 0 ? { x: 1 - c.y - c.h, y: c.x, w: c.h, h: c.w } : { x: c.y, y: 1 - c.x - c.w, w: c.h, h: c.w };
-      if (st.ratio !== 'free') { const [a, b] = st.ratio.split(':'); st.ratio = EDIT_RATIOS.includes(`${b}:${a}`) ? `${b}:${a}` : 'free'; }
+      if (st.ratio !== 'free' && st.ratio !== 'original') { const [a, b] = st.ratio.split(':'); st.ratio = EDIT_RATIOS.includes(`${b}:${a}`) ? `${b}:${a}` : 'free'; }
     }
     /** Largest crop with ratio r around the centre of the current crop */
     function applyRatio(r) {
       st.ratio = r;
-      const ar = ratioOf(r);
+      const g = geo(false), ar = ratioOf(r, g.cw, g.ch);
       if (!ar) { schedule(); return; }
-      const g = geo(false), c = st.crop || { x: 0, y: 0, w: 1, h: 1 };
+      const c = st.crop || { x: 0, y: 0, w: 1, h: 1 };
       const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
       let w = 1, h = (g.cw / ar) / g.ch;
       if (h > 1) { h = 1; w = (g.ch * ar) / g.cw; }
@@ -479,7 +479,7 @@ export function editImage(m, opts = {}) {
     function resizeCrop(i, px, py) {
       const c = st.crop || { x: 0, y: 0, w: 1, h: 1 };
       const ox = i === 0 || i === 3 ? c.x + c.w : c.x, oy = i < 2 ? c.y + c.h : c.y;   // opposite corner
-      const g = geo(false), ar = ratioOf(st.ratio), min = 0.04;
+      const g = geo(false), ar = ratioOf(st.ratio, g.cw, g.ch), min = 0.04;
       let w = Math.abs(clamp(px, 0, 1) - ox), h = Math.abs(clamp(py, 0, 1) - oy);
       const maxW = i === 0 || i === 3 ? ox : 1 - ox, maxH = i < 2 ? oy : 1 - oy;
       w = clamp(w, min, maxW); h = clamp(h, min, maxH);

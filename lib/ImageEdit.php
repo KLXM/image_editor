@@ -34,7 +34,7 @@ final class ImageEdit
     public const OPS = ['exif', 'perspective', 'flip', 'rotate90', 'rotate', 'crop', 'sizes', 'fx'];
     public const MAX_ANGLE = 45.0;
     /** Aspect ratios of the crop tool */
-    public const RATIOS = ['free', '1:1', '4:3', '3:2', '16:9', '16:10', '4:5', '9:16'];
+    public const RATIOS = ['free', 'original', '1:1', '4:3', '3:2', '16:9', '16:10', '4:5', '9:16'];
     /** Longest edge of the working copy (original is at most 3200 px) and of GD perspective correction */
     public const EDIT_MAX = 3200;
     public const EDIT_GD_MAX = 2400;
@@ -250,6 +250,59 @@ final class ImageEdit
     }
 
     /**
+     * Map a point (fractions 0–1) from the w×h original into the edited version, or back ($inverse).
+     *
+     * @return array{0: float, 1: float}|null null = outside
+     */
+    public static function mapPoint(float $x, float $y, int $w, int $h, array $e, bool $inverse = false): ?array
+    {
+        // size before each step
+        [$w0, $h0] = [$w, $h];
+        $hom = [];
+        if (!empty($e['quad'])) {
+            $q = array_map(static fn (array $p): array => [$p[0] * $w, $p[1] * $h], $e['quad']);
+            [$w, $h] = self::perspectiveSize($q, $e['quad_fit'] ?? 'edges', $w / $h);
+            $rect = [[0, 0], [$w, 0], [$w, $h], [0, $h]];
+            $hom = $inverse ? self::homography($rect, $q) : self::homography($q, $rect);
+            if ([] === $hom) return null;
+        }
+        [$w1, $h1] = [$w, $h];
+        $rot = (int) ($e['rot'] ?? 0);
+        if (in_array($rot, [90, 270], true)) [$w, $h] = [$h, $w];
+        [$w2, $h2] = [$w, $h];
+        $angle = (float) ($e['angle'] ?? 0);
+        if ($angle) {
+            [$fw, $fh] = empty($e['fill']) ? self::inscribed($w, $h, $angle) : self::rotatedBox($w, $h, $angle);
+            [$w, $h] = empty($e['fill']) ? [max(1, (int) floor($fw) - 2), max(1, (int) floor($fh) - 2)] : [(int) round($fw), (int) round($fh)];
+        }
+        [$w3, $h3] = [$w, $h];
+        $crop = empty($e['crop']) ? ['x' => 0, 'y' => 0, 'w' => $w, 'h' => $h] : self::cropRect($w, $h, $e['crop']);
+        [$cos, $sin] = [cos(deg2rad($angle)), sin(deg2rad($angle))];
+
+        if (!$inverse) {
+            [$x, $y] = [$x * $w0, $y * $h0];
+            if ($hom) [$x, $y] = self::project($hom, $x, $y);
+            if (!empty($e['flip_h'])) $x = $w1 - $x;
+            if (!empty($e['flip_v'])) $y = $h1 - $y;
+            [$x, $y] = match ($rot) { 90 => [$h1 - $y, $x], 180 => [$w1 - $x, $h1 - $y], 270 => [$y, $w1 - $x], default => [$x, $y] };
+            [$dx, $dy] = [$x - $w2 / 2, $y - $h2 / 2];
+            [$x, $y] = [$dx * $cos - $dy * $sin + $w3 / 2, $dx * $sin + $dy * $cos + $h3 / 2];
+            [$x, $y] = [($x - $crop['x']) / $crop['w'], ($y - $crop['y']) / $crop['h']];
+        } else {
+            [$x, $y] = [$x * $crop['w'] + $crop['x'], $y * $crop['h'] + $crop['y']];
+            [$dx, $dy] = [$x - $w3 / 2, $y - $h3 / 2];
+            [$x, $y] = [$dx * $cos + $dy * $sin + $w2 / 2, -$dx * $sin + $dy * $cos + $h2 / 2];
+            [$x, $y] = match ($rot) { 90 => [$y, $h1 - $x], 180 => [$w1 - $x, $h1 - $y], 270 => [$w1 - $y, $x], default => [$x, $y] };
+            if (!empty($e['flip_h'])) $x = $w1 - $x;
+            if (!empty($e['flip_v'])) $y = $h1 - $y;
+            if ($hom) [$x, $y] = self::project($hom, $x, $y);
+            [$x, $y] = [$x / $w0, $y / $h0];
+        }
+
+        return $x >= -1e-6 && $x <= 1 + 1e-6 && $y >= -1e-6 && $y <= 1 + 1e-6 ? [min(1.0, max(0.0, $x)), min(1.0, max(0.0, $y))] : null;
+    }
+
+    /**
      * Crop in pixels for a w×h image (aspect ratio is enforced exactly). @return array{x: int, y: int, w: int, h: int}
      */
     public static function cropRect(int $w, int $h, array $c): array
@@ -257,7 +310,7 @@ final class ImageEdit
         $pw = max(1, (int) round($c['w'] * $w));
         $ph = max(1, (int) round($c['h'] * $h));
         if (($c['ratio'] ?? 'free') !== 'free') {
-            [$a, $b] = array_map('intval', explode(':', $c['ratio']));
+            [$a, $b] = $c['ratio'] === 'original' ? [$w, $h] : array_map('intval', explode(':', $c['ratio']));
             $ar = $a / $b;
             $ph = max(1, (int) round($pw / $ar));
             if ($ph > $h) { $ph = $h; $pw = max(1, (int) round($ph * $ar)); }

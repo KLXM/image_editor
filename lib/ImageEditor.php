@@ -37,6 +37,9 @@ final class ImageEditor
     /** Bildformate mit eigenem Ausschnitt (Media-Manager-Typen image_editor_{a}x{b}_{w}, MediaType\RatioImage) */
     public const RATIOS = ['16:9', '16:10', '21:9', '3:2', '4:3', '1:1', '4:5', '3:4'];
 
+    /** Formate mit eigenem Ausschnitt; original = Seitenverhältnis des Bildes */
+    public const CROPS = ['original', ...self::RATIOS];
+
     /** Vorschaubild für soziale Netzwerke: 1200 × 630, JPEG */
     public const SHARE_RATIO = '40:21';
 
@@ -118,7 +121,7 @@ final class ImageEditor
     public static function url(string $file, int $width = 1280, ?string $ratio = null): string
     {
         $type = 'image_editor';
-        if (null !== $ratio && in_array($ratio, self::RATIOS, true)) {
+        if (null !== $ratio && in_array($ratio, self::CROPS, true)) {
             $type .= '_' . str_replace(':', 'x', $ratio);
             $width = max(1, $width);
         }
@@ -133,10 +136,8 @@ final class ImageEditor
             }
             $type .= '__' . $w;
         }
-        $media = rex_media::get($file);
-        $at = (int) (self::stored($file)['at'] ?? 0);
 
-        return self::mmUrl($type, $file, max($at, (int) $media?->getUpdateDate()));
+        return self::mmUrl($type, $file, self::version($file));
     }
 
     public static function shareUrl(string $file): string
@@ -149,9 +150,10 @@ final class ImageEditor
         return self::mmUrl('image_editor_backdrop', $file, self::version($file));
     }
 
+    /** Versionskennung der Ausgabe: ändert sich mit Datei, Bearbeitung, Ausschnitten und Fokuspunkt (Browser-Cache) */
     private static function version(string $file): int
     {
-        return max((int) (self::stored($file)['at'] ?? 0), (int) rex_media::get($file)?->getUpdateDate());
+        return (int) crc32(json_encode(self::stored($file)) . '|' . json_encode(Focus::get($file)) . '|' . (int) rex_media::get($file)?->getUpdateDate());
     }
 
     /** srcset über alle Breiten (bis zur Breite der bearbeiteten Fassung bzw. des Ausschnitts) */
@@ -182,7 +184,7 @@ final class ImageEditor
         $size = [] === $ops || !$media->getWidth() || !$media->getHeight()
             ? [(int) $media->getWidth(), (int) $media->getHeight()]
             : ImageEdit::outputSize($media->getWidth(), $media->getHeight(), $ops);
-        if (null !== $ratio && in_array($ratio, self::RATIOS, true) && $size[0] > 0 && $size[1] > 0) {
+        if (null !== $ratio && in_array($ratio, self::CROPS, true) && $size[0] > 0 && $size[1] > 0) {
             [, , $w, $h] = self::cropBox($file, $ratio, $size[0], $size[1]);
 
             return [$w, $h];
@@ -196,7 +198,7 @@ final class ImageEditor
     {
         $c = self::stored($file)['crops'] ?? [];
 
-        return is_array($c) ? array_filter($c, static fn ($r, $k) => in_array($k, [...self::RATIOS, self::SHARE_RATIO], true) && is_array($r), ARRAY_FILTER_USE_BOTH) : [];
+        return is_array($c) ? array_filter($c, static fn ($r, $k) => in_array($k, [...self::CROPS, self::SHARE_RATIO], true) && is_array($r), ARRAY_FILTER_USE_BOTH) : [];
     }
 
     /**
@@ -207,7 +209,7 @@ final class ImageEditor
      */
     public static function cropBox(string $file, string $ratio, int $W, int $H): array
     {
-        [$a, $b] = array_map('intval', explode(':', $ratio)) + [1, 1];
+        [$a, $b] = 'original' === $ratio ? [$W, $H] : array_map('intval', explode(':', $ratio)) + [1, 1];
         $ar = $a > 0 && $b > 0 ? $a / $b : 1;
         $c = self::crops($file)[$ratio] ?? null;
         if (null !== $c) {
@@ -248,7 +250,7 @@ final class ImageEditor
         if (null !== ($why = self::editable($media))) {
             throw new RuntimeException($why);
         }
-        if (!in_array($ratio, [...self::RATIOS, self::SHARE_RATIO], true)) {
+        if (!in_array($ratio, [...self::CROPS, self::SHARE_RATIO], true)) {
             throw new RuntimeException(\rex_i18n::rawMsg('image_editor_error_ratio'));
         }
         $data = self::stored($file);
@@ -286,34 +288,23 @@ final class ImageEditor
             throw new RuntimeException(\rex_i18n::rawMsg('image_editor_error_edit'));
         }
 
-        foreach (['jpg', 'png'] as $ext) {
-            @unlink(rex_path::addonData('image_editor', 'master/' . $file . '.' . $ext));
-        }
+        $before = self::ops($file);
+        $beforeOrig = self::stored($file)['orig'] ?? null;
         // Ausschnitte je Format gelten für die bisherige Fassung – nur behalten, wenn sich an ihr nichts ändert
         $keep = array_intersect_key(self::stored($file), array_flip($clean == self::ops($file) ? ['fx', 'fit', 'crops'] : ['fx', 'fit']));
         $stored = null;
         if ([] !== $clean) {
-            $src = rex_path::media($file);
-            $img = @imagecreatefromstring((string) file_get_contents($src));
-            if (!$img instanceof GdImage) {
-                throw new RuntimeException(\rex_i18n::rawMsg('image_editor_error_open'));
-            }
-            // EXIF-Ausrichtung (Fotos vom Telefon) vor den Schritten anwenden – wie beim Hochladen in Studio
-            if ('image/jpeg' === $media->getType() && \function_exists('exif_read_data')) {
-                $exif = @exif_read_data($src);
-                $img = ImageEdit::orient($img, (int) ($exif['Orientation'] ?? 1));
-            }
-            $ow = imagesx($img);
-            $oh = imagesy($img);
-            $out = ImageEdit::apply($img, $clean);
-            $png = in_array($media->getType(), ['image/png', 'image/webp'], true);
-            $target = rex_path::addonData('image_editor', 'master/' . $file . '.' . ($png ? 'png' : 'jpg'));
-            rex_file::put($target, '');
-            $ok = $png ? (imagesavealpha($out, true) && imagepng($out, $target, 6)) : imagejpeg($out, $target, 90);
-            if (!$ok) {
-                throw new RuntimeException(\rex_i18n::rawMsg('image_editor_error_save'));
-            }
+            [$ow, $oh] = self::render($file, $clean);
             $stored = ['ops' => $clean, 'orig' => ['w' => $ow, 'h' => $oh]];
+        } else {
+            self::deleteMaster($file);
+        }
+        // Fokuspunkt mitnehmen: zurück ins Original, dann durch die neuen Schritte; liegt er außerhalb, entfällt er
+        if ($clean != $before && null !== ($f = Focus::get($file))) {
+            $dim = $stored['orig'] ?? $beforeOrig ?? ['w' => (int) $media->getWidth(), 'h' => (int) $media->getHeight()];
+            $p = ImageEdit::mapPoint($f['x'] / 100, $f['y'] / 100, $dim['w'], $dim['h'], $before, true);
+            $p = $p ? ImageEdit::mapPoint($p[0], $p[1], $dim['w'], $dim['h'], $clean) : null;
+            Focus::set($file, $p ? ['x' => round($p[0] * 100, 1), 'y' => round($p[1] * 100, 1)] : null);
         }
         self::store($file, null !== $stored ? $stored + $keep : $keep);
 
@@ -352,14 +343,109 @@ final class ImageEditor
         return self::info($file);
     }
 
+    private static function deleteMaster(string $file): void
+    {
+        foreach (['jpg', 'png'] as $ext) {
+            @unlink(rex_path::addonData('image_editor', 'master/' . $file . '.' . $ext));
+        }
+    }
+
+    /**
+     * Bearbeitete Fassung erzeugen.
+     *
+     * @param array<string, mixed> $ops
+     * @return array{int, int} Maße des Originals (nach EXIF-Ausrichtung)
+     */
+    private static function render(string $file, array $ops): array
+    {
+        $src = rex_path::media($file);
+        $mime = (string) (@getimagesize($src)['mime'] ?? '');
+        $img = @imagecreatefromstring((string) file_get_contents($src));
+        if (!$img instanceof GdImage) {
+            throw new RuntimeException(\rex_i18n::rawMsg('image_editor_error_open'));
+        }
+        // EXIF-Ausrichtung (Fotos vom Telefon) vor den Schritten anwenden
+        if ('image/jpeg' === $mime && \function_exists('exif_read_data')) {
+            $exif = @exif_read_data($src);
+            $img = ImageEdit::orient($img, (int) ($exif['Orientation'] ?? 1));
+        }
+        $size = [imagesx($img), imagesy($img)];
+        $out = ImageEdit::apply($img, $ops);
+        self::deleteMaster($file);
+        $png = in_array($mime, ['image/png', 'image/webp'], true);
+        $target = rex_path::addonData('image_editor', 'master/' . $file . '.' . ($png ? 'png' : 'jpg'));
+        rex_file::put($target, '');
+        if (!($png ? (imagesavealpha($out, true) && imagepng($out, $target, 6)) : imagejpeg($out, $target, 90))) {
+            throw new RuntimeException(\rex_i18n::rawMsg('image_editor_error_save'));
+        }
+
+        return $size;
+    }
+
+    /** Datei im Medienpool ersetzt (am Inhalt erkannt): neu berechnen oder verwerfen, was nicht mehr passt */
+    public static function sourceChanged(string $file): void
+    {
+        $data = self::stored($file);
+        $path = rex_path::media($file);
+        if ([] === $data || !isset($data['src']) || !is_file($path) || md5_file($path) === $data['src']) {
+            return;
+        }
+        $size = @getimagesize($path);
+        $same = is_array($size) && [$size[0], $size[1]] === ($data['dim'] ?? null);
+        if ($same && isset($data['ops'])) {
+            try {
+                self::render($file, ImageEdit::normalize($data['ops']) ?? []);
+            } catch (\Throwable) {
+                $same = false;
+            }
+        }
+        if (!$same) {
+            // Fokuspunkt galt für die bearbeitete Fassung: zurück aufs Original rechnen
+            if (isset($data['ops'], $data['orig']['w']) && null !== ($f = Focus::get($file))) {
+                $p = ImageEdit::mapPoint($f['x'] / 100, $f['y'] / 100, (int) $data['orig']['w'], (int) $data['orig']['h'], ImageEdit::normalize($data['ops']) ?? [], true);
+                Focus::set($file, $p ? ['x' => round($p[0] * 100, 1), 'y' => round($p[1] * 100, 1)] : null);
+            }
+            self::deleteMaster($file);
+            unset($data['ops'], $data['orig'], $data['crops']);
+        }
+        self::store($file, $data);
+    }
+
+    /** Alles zurücksetzen (Bearbeitung, Anpassung, Ausschnitte). Der Fokuspunkt bleibt, umgerechnet aufs Original. */
+    public static function reset(string $file): array
+    {
+        self::save($file, []);
+        self::store($file, []);
+
+        return self::info($file);
+    }
+
+    /** @return array<string, mixed> Fokuspunkt setzen oder (null) entfernen */
+    public static function saveFocus(string $file, mixed $focus): array
+    {
+        $media = rex_media::get($file) ?? throw new RuntimeException(\rex_i18n::rawMsg('image_editor_error_not_found'));
+        if (null !== ($why = self::editable($media))) {
+            throw new RuntimeException($why);
+        }
+        Focus::set($file, Adjust::focus($focus));
+        rex_sql::factory()->setQuery('UPDATE ' . rex::getTable('media') . ' SET updatedate = ?, updateuser = ? WHERE filename = ?', [date(rex_sql::FORMAT_DATETIME), rex::getUser()?->getLogin() ?? 'image_editor', $file]);
+        rex_media_cache::delete($file);
+        rex_media_manager::deleteCache($file);
+
+        return self::info($file);
+    }
+
     /** Angaben speichern (leer = Spalte leeren), Cache des Media Managers leeren */
     private static function store(string $file, array $data): void
     {
+        unset($data['at'], $data['src'], $data['dim']);
         $data = array_filter($data, static fn ($v) => null !== $v && [] !== $v && '' !== $v);
         if ($data) {
-            $data['at'] = time();
+            $path = rex_path::media($file);
+            $size = @getimagesize($path);
+            $data += ['at' => time(), 'src' => (string) @md5_file($path), 'dim' => is_array($size) ? [$size[0], $size[1]] : null];
         }
-        rex_sql::factory()->setQuery('UPDATE ' . rex::getTable('media') . ' SET ' . self::COLUMN . ' = ? WHERE filename = ?', [$data ? json_encode($data, JSON_UNESCAPED_SLASHES) : null, $file]);
+        rex_sql::factory()->setQuery('UPDATE ' . rex::getTable('media') . ' SET ' . self::COLUMN . ' = ?, updatedate = ?, updateuser = ? WHERE filename = ?', [$data ? json_encode($data, JSON_UNESCAPED_SLASHES) : null, date(rex_sql::FORMAT_DATETIME), rex::getUser()?->getLogin() ?? 'image_editor', $file]);
         rex_media_manager::deleteCache($file);
         rex_media_cache::delete($file);
     }
@@ -403,7 +489,7 @@ final class ImageEditor
             'display' => '' !== $media->getTitle() ? $media->getTitle() : $file,
             'url' => self::url($file, 1280),
             'thumb' => self::url($file, 320),
-            'base' => self::mmUrl('image_editor_base', $file, max((int) (self::stored($file)['at'] ?? 0), (int) $media->getUpdateDate())),
+            'base' => self::mmUrl('image_editor_base', $file, self::version($file)),
             'original' => $media->getUrl(),
             'width' => $w,
             'height' => $h,
@@ -412,11 +498,12 @@ final class ImageEditor
             'fx' => self::fx($file),
             'fx_label' => Adjust::label(self::fx($file)),
             'focus' => self::focus($file),
+            'focus_set' => null !== Focus::get($file),
             'fit' => Adjust::fit(self::stored($file)['fit'] ?? ''),
             'crops' => self::crops($file),
-            'ratios' => self::RATIOS,
+            'ratios' => self::CROPS,
             // Vorschau je Format (Medienpool: „Zuschnitte je Format“)
-            'thumbs' => array_combine(self::RATIOS, array_map(static fn (string $r) => self::url($file, 320, $r), self::RATIOS)),
+            'thumbs' => array_combine(self::CROPS, array_map(static fn (string $r) => self::url($file, 320, $r), self::CROPS)),
             'presets' => Adjust::presets(),
             'editable' => self::editable($media),
             'pool' => false,
@@ -426,9 +513,7 @@ final class ImageEditor
     /** Bearbeitung entfernen, wenn das Original im Medienpool ersetzt oder gelöscht wird */
     public static function forget(string $file): void
     {
-        foreach (['jpg', 'png'] as $ext) {
-            @unlink(rex_path::addonData('image_editor', 'master/' . $file . '.' . $ext));
-        }
+        self::deleteMaster($file);
         rex_sql::factory()->setQuery('UPDATE ' . rex::getTable('media') . ' SET ' . self::COLUMN . ' = NULL WHERE filename = ?', [$file]);
     }
 
@@ -445,7 +530,7 @@ final class ImageEditor
         ];
         $types['image_editor_share'] = [self::SHARE_RATIO, 1200, 'yes', 'Bildeditor: Vorschaubild für soziale Netzwerke (1200 × 630, JPEG)'];
         $types['image_editor_backdrop'] = ['', 48, 'yes', 'Bildeditor: unscharfer Hintergrund (JPEG)'];
-        foreach (self::RATIOS as $r) {
+        foreach (self::CROPS as $r) {
             $types['image_editor_' . str_replace(':', 'x', $r)] = [$r, 0, 'yes', 'Bildeditor: Format ' . $r . ' (eigener Ausschnitt oder Fokuspunkt)'];
         }
 
@@ -501,7 +586,7 @@ final class ImageEditor
      */
     public static function filterset(string $type, string $file): ?array
     {
-        if (1 !== preg_match('/^(image_editor(?:_\d+x\d+|_base)?)__(\d+)$/', $type, $m)) {
+        if (1 !== preg_match('/^(image_editor(?:_\d+x\d+|_base|_original)?)__(\d+)$/', $type, $m)) {
             return null;
         }
         // Breiten ohne eigene Stufe auf die nächstgrößere runden (wie media_srcset) – begrenzt die Zahl der Cache-Dateien
@@ -537,24 +622,41 @@ final class ImageEditor
     }
 
     /**
+     * Eigener Ausschnitt „Original“ und Anpassung in fremden Typen.
+     *
      * @param list<array{effect: string, params: array<string, mixed>}> $set
      * @return list<array{effect: string, params: array<string, mixed>}>
      */
     public static function withAdjust(array $set, string $type, string $file): array
     {
-        if ([] === $set || str_starts_with($type, 'image_editor') || in_array($type, (array) \rex_config::get('image_editor', 'exclude_types', []), true) || '' === self::fx($file)) {
+        if ([] === $set || str_starts_with($type, 'image_editor') || in_array($type, (array) \rex_config::get('image_editor', 'exclude_types', []), true)) {
+            return $set;
+        }
+        // Sets im Originalformat (media_srcset, builder): eigener Ausschnitt vor allen anderen Effekten
+        if (isset(self::crops($file)['original'])) {
+            foreach ($set as $effect) {
+                if ('original' === ($effect['params']['ratio'] ?? null)) {
+                    array_unshift($set, ['effect' => 'image_editor', 'params' => ['ratio' => 'original', 'width' => 0, 'adjust' => 'no', 'mode' => 'crop']]);
+                    break;
+                }
+            }
+        }
+        if ('' === self::fx($file)) {
             return $set;
         }
         $pos = count($set);
         foreach ($set as $i => $effect) {
-            if (in_array($effect['effect'], ['negotiator', 'image_format', 'image_editor'], true)) {
+            if (in_array($effect['effect'], ['negotiator', 'image_format'], true)) {
                 $pos = $i;
                 break;
             }
         }
-        if ('image_editor' !== ($set[$pos]['effect'] ?? '')) {
-            array_splice($set, $pos, 0, [['effect' => 'image_editor', 'params' => ['ratio' => '', 'width' => 0, 'adjust' => 'yes', 'mode' => 'adjust']]]);
+        foreach ($set as $effect) {
+            if ('image_editor' === $effect['effect'] && 'crop' !== ($effect['params']['mode'] ?? '')) {
+                return $set;
+            }
         }
+        array_splice($set, $pos, 0, [['effect' => 'image_editor', 'params' => ['ratio' => '', 'width' => 0, 'adjust' => 'yes', 'mode' => 'adjust']]]);
 
         return $set;
     }
@@ -595,24 +697,40 @@ final class ImageEditor
     }
 
     /** Werkzeuge ohne Rahmen (Seitenleiste des Medienpools, MediaPlace) */
-    public static function box(string $file): string
+    public static function box(string $file, bool $compact = false): string
     {
         $media = rex_media::get($file);
         if (!$media || null !== self::editable($media)) {
             return '';
         }
-        $config = json_encode(['file' => $file] + self::config(), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+        $config = json_encode(['file' => $file, 'compact' => $compact] + self::config(), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 
-        return '<div class="image-editor-box" data-image-editor="' . \rex_escape((string) $config) . '">'
+        return '<div class="image-editor-box' . ($compact ? ' image-editor-box--compact' : '') . '" data-image-editor="' . \rex_escape((string) $config) . '">'
             . '<p class="image-editor-preview"><img src="' . \rex_escape(self::url($file, 640)) . '" alt="" loading="lazy"></p>'
             . '<p class="help-block" data-image-editor-state>' . \rex_i18n::msg('image_editor_loading') . '</p></div>';
     }
 
-    /** MediaPlace: Feld mit den Werkzeugen einmalig anlegen */
+    /** MediaPlace mit Erweiterungspunkt: Werkzeuge an der Vorschau statt als eigenes Feld */
+    public static function mediaplacePreview(string $file): string
+    {
+        $html = self::box($file, true);
+        $addon = \rex_addon::get('image_editor');
+        if (!$addon->getConfig('mediaplace_preview')) {
+            $addon->setConfig('mediaplace_preview', true);
+            if (class_exists(\FriendsOfRedaxo\Mediaplace\MetainfoFieldGroup::class)) {
+                \FriendsOfRedaxo\Mediaplace\MetainfoFieldGroup::deleteField('image_editor');
+            }
+            $addon->removeConfig('mediaplace_field');
+        }
+
+        return $html;
+    }
+
+    /** MediaPlace ohne Erweiterungspunkt: Feld mit den Werkzeugen einmalig anlegen */
     public static function ensureMediaplaceField(): void
     {
         $addon = \rex_addon::get('image_editor');
-        if ($addon->getConfig('mediaplace_field') || !\rex_addon::get('mediaplace')->isAvailable() || !class_exists(\FriendsOfRedaxo\Mediaplace\MetainfoFieldGroup::class)) {
+        if ($addon->getConfig('mediaplace_preview') || $addon->getConfig('mediaplace_field') || !\rex_addon::get('mediaplace')->isAvailable() || !class_exists(\FriendsOfRedaxo\Mediaplace\MetainfoFieldGroup::class)) {
             return;
         }
         \FriendsOfRedaxo\Mediaplace\MetainfoFieldGroup::saveField('image_editor', 'Bild bearbeiten', 'image_editor', [], false, true, 10);

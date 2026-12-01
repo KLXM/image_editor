@@ -13,6 +13,7 @@ import { editImage, EDIT_TOOLS } from './_imageedit.js';
 import { setLayer, applyCss } from './_shadow.js';
 import { adjustImage } from './_adjust.js';
 import { cropImage } from './_crop.js';
+import { ask } from './_bar.js';
 import { t, setTexts, hasTexts } from './_i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -45,11 +46,12 @@ async function open({ file, api, tool = 'crop' }) {
 }
 
 /** Dialog "Adjust image" (effects, sliders, focal point, fit) → Promise: item or undefined */
-async function adjust({ file, api, tab = 'adjust' }) {
+async function adjust({ file, api, tab = 'adjust', focusTab = true }) {
   const m = await call(api, { file, action: 'info' });
   if (m.editable) throw new Error(m.editable);
   return adjustImage(m, {
     tab,
+    focusTab,
     save: (v) => call(api, { file, action: 'adjust', fx: v.fx, focus: JSON.stringify(v.focus), fit: v.fit }),
   });
 }
@@ -66,66 +68,94 @@ async function crop({ file, api, ratio = '', lock = false }) {
   });
 }
 
-const FIT_LABEL = () => ({ cover: t('Füllen (zuschneiden) – wie im Kit'), contain: t('Einpassen (ganzes Bild im Rahmen)'), original: t('Originalformat (Rahmen passt sich an)') });
-
 /**
  * Media pool (sidebar of an image), like the media library in KLXM Studio: preview with focal point (click into the image),
  * tools, "crops per ratio" (click opens the crop of that ratio), adjust and display in the frame.
  */
+const ICONS = { crop: 'fa-crop-simple', rotate: 'fa-rotate-right', flip: 'fa-right-left', straighten: 'fa-ruler-horizontal', perspective: 'fa-vector-square', adjust: 'fa-sliders' };
+
+/** Tells other add-ons (media pool views) that the output of a file changed. */
+const changed = (filename) => document.dispatchEvent(new CustomEvent('media:changed', { detail: { filename } }));
+
 function init(scope = document) {
   scope.querySelectorAll('[data-image-editor]').forEach(async (box) => {
     if (box.dataset.ieReady) return;
     box.dataset.ieReady = '1';
     const cfg = JSON.parse(box.dataset.imageEditor);
-    const state = box.querySelector('[data-image-editor-state]');
-    const fail = (err) => { if (state) { state.textContent = err.message; state.classList.add('ie-help--error'); } };
-    let m;
+    const fail = (err) => { const s = box.querySelector('[data-image-editor-state]'); if (s) { s.textContent = err.message; s.classList.add('ie-help--error'); } };
+    let m, undo = null, open_ = !cfg.compact, note = '';
     try { m = await call(cfg.api, { file: cfg.file, action: 'info' }); } catch (err) { fail(err); return; }
 
     const render = () => {
       const f = m.focus || { x: 50, y: 50 };
-      const labels = LABELS(), fits = FIT_LABEL();
+      const labels = { ...LABELS(), adjust: t('Anpassen') };
+      const own = Object.keys(m.crops || {}).length;
+      const edited = !!(m.edit || m.fx || own);
+      const active = { adjust: !!m.fx, crop: !!m.edit?.crop, rotate: !!m.edit?.rot, flip: !!(m.edit?.flip_h || m.edit?.flip_v), straighten: !!m.edit?.angle, perspective: !!m.edit?.quad };
       box.innerHTML = `
-        <div class="ie-pv" data-ie-focus title="${esc(t('Ins Bild klicken: Fokuspunkt setzen'))}">
-          <img src="${esc(m.url)}" alt="" draggable="false"><span class="ie-pv__dot" data-css="left:${f.x}%;top:${f.y}%"></span>
+        <div class="ie-pv" data-ie-focus tabindex="0" role="group" aria-label="${esc(t('Fokuspunkt: klicken oder Pfeiltasten'))}" title="${esc(t('Ins Bild klicken: Fokuspunkt setzen'))}">
+          <img src="${esc(m.url)}" alt="" draggable="false"><span class="ie-pv__dot${m.focus_set ? '' : ' is-auto'}" data-css="left:${f.x}%;top:${f.y}%"></span>
         </div>
-        <p class="ie-orig"><a href="${esc(m.original)}" target="_blank" rel="noopener">${esc(t('Original ansehen'))}</a>${m.original_size ? ` · ${m.original_size.w} × ${m.original_size.h} px` : ''}</p>
-        <div class="ie-bar" role="toolbar" aria-label="${esc(t('Bild bearbeiten'))}">${EDIT_TOOLS.map((k) => `<button type="button" class="ie-bar__btn" data-ie-tool="${k}"><span>${esc(labels[k])}</span></button>`).join('')}</div>
-        <p class="ie-help">${esc(t('Fokuspunkt: ins Bild klicken (z. B. aufs Gesicht). Dieser Bereich bleibt in jedem Format sichtbar.'))}</p>
-        <h4 class="ie-sec">${esc(t('Zuschnitte je Format'))} <small>– ${esc(t('klicken zum Zoomen und Zuschneiden'))}</small></h4>
-        <div class="ie-thumbs">${(m.ratios || []).map((r) => `<button type="button" class="ie-thumb${m.crops?.[r] ? ' is-set' : ''}" data-ie-ratio="${r}" title="${esc(m.crops?.[r] ? t('Eigener Ausschnitt') : t('Automatisch (Fokuspunkt)'))}">
-          <span class="ie-thumb__img" data-css="aspect-ratio:${r.replace(':', '/')}"><img src="${esc(m.thumbs?.[r] || '')}" alt="" loading="lazy"></span><span class="ie-thumb__r">${r}</span></button>`).join('')}</div>
-        <h4 class="ie-sec">${esc(t('Anpassen'))} <small>– ${esc(t('Effekte, Sättigung, Helligkeit, Kontrast, Schärfe'))}</small></h4>
-        <p class="ie-row"><span>${esc(m.fx_label || t('Original (ohne Anpassung)'))}</span><button type="button" class="btn btn-default btn-xs" data-ie-adjust="adjust">${esc(t('Anpassen …'))}</button></p>
-        <h4 class="ie-sec">${esc(t('Darstellung im Rahmen'))} <small>– ${esc(t('füllen, einpassen oder Originalformat'))}</small></h4>
-        <p class="ie-row"><span>${esc(fits[m.fit] || fits.cover)}</span><button type="button" class="btn btn-default btn-xs" data-ie-adjust="focus">${esc(t('Rahmen …'))}</button></p>
-        <p class="ie-help" data-image-editor-state>${m.edit || m.fx ? `<strong>${esc(t('Bearbeitet'))}</strong> – ${esc(t('das Original bleibt erhalten.'))}` : esc(t('Das Original bleibt immer erhalten.'))}</p>`;
+        <p class="ie-status"><span data-image-editor-state aria-live="polite">${esc(note || (m.focus_set ? t('Fokuspunkt gesetzt') : t('Ins Bild klicken: Fokuspunkt setzen')))}</span>${undo !== null ? `<button type="button" class="ie-link" data-ie-undo>${esc(t('Rückgängig'))}</button>` : m.focus_set ? `<button type="button" class="ie-link" data-ie-nofocus>${esc(t('Fokuspunkt entfernen'))}</button>` : ''}</p>
+        <div class="ie-tools" role="toolbar" aria-label="${esc(t('Bild bearbeiten'))}">${[...EDIT_TOOLS, 'adjust'].map((k) => `<button type="button" class="ie-tool${active[k] ? ' is-active' : ''}" ${k === 'adjust' ? 'data-ie-adjust="adjust"' : `data-ie-tool="${k}"`}><i class="rex-icon ${ICONS[k] || ''}" aria-hidden="true"></i><span>${esc(labels[k])}</span></button>`).join('')}</div>
+        <details class="ie-more"${open_ ? ' open' : ''}><summary>${esc(t('Zuschnitte je Format'))}${own ? ` <span class="ie-count">${own}</span>` : ''}</summary>
+          <div class="ie-thumbs">${(m.ratios || []).map((r) => `<button type="button" class="ie-thumb${m.crops?.[r] ? ' is-set' : ''}" data-ie-ratio="${r}" title="${esc(m.crops?.[r] ? t('Eigener Ausschnitt') : t('Automatisch (Fokuspunkt)'))}">
+            <span class="ie-thumb__img" data-css="aspect-ratio:${r === 'original' ? `${m.width}/${m.height}` : r.replace(':', '/')}"><img src="${esc(m.thumbs?.[r] || '')}" alt="" loading="lazy"></span><span class="ie-thumb__r">${r === 'original' ? esc(t('Original')) : r}</span></button>`).join('')}</div>
+        </details>
+        <p class="ie-status ie-status--end">${edited ? `<span><strong>${esc(t('Bearbeitet'))}</strong></span><button type="button" class="ie-link" data-ie-reset>${esc(t('Original wiederherstellen'))}</button>` : `<span>${m.original_size ? `${m.original_size.w} × ${m.original_size.h} px` : ''}</span>`}<a class="ie-link" href="${esc(m.original)}" target="_blank" rel="noopener">${esc(t('Original ansehen'))}</a></p>`;
       applyCss(box);
+      box.querySelector('details').addEventListener('toggle', (e) => { open_ = e.target.open; });
+    };
+    const setFocus = async (focus, msg, before) => {
+      m = await call(cfg.api, { file: cfg.file, action: 'focus', focus: JSON.stringify(focus) });
+      undo = before; note = msg;
+      render(); changed(cfg.file);
     };
     render();
 
-    box.addEventListener('click', async (e) => {
-      e.stopPropagation();   // MediaPlace must not treat the click as a selection in its grid
+    let timer = 0;
+    box.addEventListener('keydown', (e) => {
       const pv = e.target.closest('[data-ie-focus]');
-      const b = e.target.closest('[data-ie-tool],[data-ie-adjust],[data-ie-ratio]');
+      const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (!pv || !step) return;
+      e.preventDefault(); e.stopPropagation();
+      const before = m.focus_set ? { ...m.focus } : false, n = e.shiftKey ? 10 : 2, lim = (v) => Math.round(Math.min(100, Math.max(0, v)) * 10) / 10;
+      if (!timer) pv.ieBefore = before;
+      m.focus = { x: lim(m.focus.x + step[0] * n), y: lim(m.focus.y + step[1] * n) };
+      pv.querySelector('.ie-pv__dot').style.cssText = `left:${m.focus.x}%;top:${m.focus.y}%`;
+      clearTimeout(timer);
+      timer = setTimeout(() => { timer = 0; setFocus(m.focus, t('Fokuspunkt gespeichert'), pv.ieBefore).then(() => box.querySelector('[data-ie-focus]')?.focus()).catch(fail); }, 600);
+    });
+    box.addEventListener('click', async (e) => {
+      e.stopPropagation();   // media pool views must not treat the click as a selection in their grid
+      const pv = e.target.closest('[data-ie-focus]');
+      const b = e.target.closest('[data-ie-tool],[data-ie-adjust],[data-ie-ratio],[data-ie-undo],[data-ie-nofocus],[data-ie-reset]');
       try {
         if (pv) {
-          // focal point: click into the image, adjustment and frame stay
-          const r = pv.querySelector('img').getBoundingClientRect();
-          const focus = { x: Math.round(Math.min(100, Math.max(0, (e.clientX - r.left) / r.width * 100)) * 10) / 10, y: Math.round(Math.min(100, Math.max(0, (e.clientY - r.top) / r.height * 100)) * 10) / 10 };
+          const r = pv.querySelector('img').getBoundingClientRect(), pc = (v) => Math.round(Math.min(100, Math.max(0, v * 100)) * 10) / 10;
+          const focus = { x: pc((e.clientX - r.left) / r.width), y: pc((e.clientY - r.top) / r.height) };
           pv.querySelector('.ie-pv__dot').style.cssText = `left:${focus.x}%;top:${focus.y}%`;
-          m = await call(cfg.api, { file: cfg.file, action: 'adjust', fx: m.fx || '', focus: JSON.stringify(focus), fit: m.fit || 'cover' });
-          render();
+          await setFocus(focus, t('Fokuspunkt gespeichert'), m.focus_set ? { ...m.focus } : false);
           return;
         }
         if (!b) return;
-        const item = b.dataset.ieAdjust
-          ? await adjust({ file: cfg.file, api: cfg.api, tab: b.dataset.ieAdjust })
-          : b.dataset.ieRatio ? await crop({ file: cfg.file, api: cfg.api, ratio: b.dataset.ieRatio, lock: true })
-          : await open({ file: cfg.file, api: cfg.api, tool: b.dataset.ieTool });
+        e.preventDefault();
+        if ('ieUndo' in b.dataset) { await setFocus(undo || null, t('Rückgängig gemacht'), null); return; }
+        if ('ieNofocus' in b.dataset) { await setFocus(null, t('Fokuspunkt entfernt'), { ...m.focus }); return; }
+        let item;
+        if ('ieReset' in b.dataset) {
+          if (!await ask({ title: t('Original wiederherstellen?'), body: t('Bearbeitung, Anpassung und eigene Ausschnitte werden entfernt. Der Fokuspunkt bleibt.'), ok: t('Wiederherstellen'), danger: true })) return;
+          item = await call(cfg.api, { file: cfg.file, action: 'reset' });
+        } else {
+          item = b.dataset.ieAdjust
+            ? await adjust({ file: cfg.file, api: cfg.api, tab: b.dataset.ieAdjust, focusTab: false })
+            : b.dataset.ieRatio ? await crop({ file: cfg.file, api: cfg.api, ratio: b.dataset.ieRatio, lock: true })
+            : await open({ file: cfg.file, api: cfg.api, tool: b.dataset.ieTool });
+        }
         if (!item) return;
         m = item.ratios ? item : await call(cfg.api, { file: cfg.file, action: 'info' });
-        render();
+        undo = null; note = t('Gespeichert');
+        render(); changed(cfg.file);
       } catch (err) {
         fail(err);
       }

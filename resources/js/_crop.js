@@ -27,8 +27,8 @@ export function cropImage(m, { ratio = '', only = '', lock = false, save }) {
     let result;
     dlg.innerHTML = `
       <div class="cr-head">
-        <h2 id="cr-title">${lock ? esc(t('Ausschnitt {ratio}', { ratio })) : esc(t('Ausschnitt je Format'))} <span>${esc(m.display)}</span></h2>
-        ${lock ? '' : `<div class="cr-ratios" role="tablist" aria-label="${esc(t('Bildformat'))}">${ratios.map((r) => `<button type="button" role="tab" data-ratio="${r}"><span class="cr-shape" data-css="aspect-ratio:${r.replace(':', '/')}"></span>${r}${only === r ? ` <em>${esc(t('hier'))}</em>` : ''}</button>`).join('')}</div>`}
+        <h2 id="cr-title">${lock ? esc(t('Ausschnitt {ratio}', { ratio: ratio === 'original' ? t('Original') : ratio })) : esc(t('Ausschnitt je Format'))} <span>${esc(m.display)}</span></h2>
+        ${lock ? '' : `<div class="cr-ratios" role="tablist" aria-label="${esc(t('Bildformat'))}">${ratios.map((r) => `<button type="button" role="tab" data-ratio="${r}"><span class="cr-shape" data-css="aspect-ratio:${r === 'original' ? `${m.width}/${m.height}` : r.replace(':', '/')}"></span>${r === 'original' ? esc(t('Original')) : r}${only === r ? ` <em>${esc(t('hier'))}</em>` : ''}</button>`).join('')}</div>`}
       </div>
       <div class="cr-view" tabindex="0" aria-label="${esc(t('Bildausschnitt: ziehen zum Verschieben, Mausrad oder Plus/Minus zum Zoomen, Pfeiltasten zum Verschieben'))}">
         <img alt="" draggable="false" src="${esc(m.url)}">
@@ -51,11 +51,12 @@ export function cropImage(m, { ratio = '', only = '', lock = false, save }) {
     applyCss(dlg);
     const view = $('.cr-view', dlg), img = $('img', view), frame = $('.cr-frame', dlg), slider = $('[data-zoom]', dlg), info = $('.cr-info', dlg);
     const W = m.width, H = m.height;
+    const arOf = (r) => { const [a, b] = r === 'original' ? [W, H] : r.split(':').map(Number); return a / b; };
     const focus = m.focus || { x: 50, y: 50 };
     let st = null;                                // { ar, Fw, Fh, fx, fy, k, kMin, kMax, ix, iy }
 
     const layout = () => {
-      const [a, b] = ratio.split(':').map(Number), ar = a / b;
+      const ar = arOf(ratio);
       const Vw = view.clientWidth, Vh = view.clientHeight, pad = 36;
       let Fw = Vw - pad * 2, Fh = Fw / ar;
       if (Fh > Vh - pad * 2) { Fh = Vh - pad * 2; Fw = Fh * ar; }

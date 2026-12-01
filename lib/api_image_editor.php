@@ -31,6 +31,8 @@ class rex_api_image_editor extends rex_api_function
             $data = match (rex_post('action', 'string', 'info')) {
                 'save' => ImageEditor::save($file, json_decode(rex_post('ops', 'string', ''), true) ?? []),
                 'adjust' => ImageEditor::saveAdjust($file, rex_post('fx', 'string', ''), json_decode(rex_post('focus', 'string', ''), true), rex_post('fit', 'string', 'cover')),
+                'focus' => ImageEditor::saveFocus($file, json_decode(rex_post('focus', 'string', 'null'), true)),
+                'reset' => ImageEditor::reset($file),
                 'crop' => ImageEditor::saveCrop($file, rex_post('ratio', 'string', ''), json_decode(rex_post('rect', 'string', 'null'), true)),
                 default => ImageEditor::info($file),
             };

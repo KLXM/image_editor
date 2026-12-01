@@ -39,18 +39,20 @@ final class Adjust
 
     /** Regler in Prozent: [min, max], Schrittweite STEP */
     public const RANGES = ['s' => [0, 200], 'b' => [50, 150], 'c' => [50, 150]];
-    public const STEP = 10;
+    public const STEP = 1;
+    /** Tonwerte: Kürzel => [min, max, Standard] – Temperatur, Tönung, Schwarz-/Weißpunkt, Lichter, Tiefen, Gamma, Vignette */
+    public const TONES = ['temp' => [-100, 100, 0], 'tint' => [-100, 100, 0], 'black' => [0, 50, 0], 'white' => [50, 100, 100], 'high' => [-100, 100, 0], 'shadow' => [-100, 100, 0], 'gamma' => [-100, 100, 0], 'vig' => [0, 100, 0]];
     public const SHARP = [-100, 100];
 
-    /** @return ?array{p: ?string, s: int, b: int, c: int, k: int} null = ungültig */
+    /** @return ?array{p: ?string, s: int, b: int, c: int, k: int, temp: int, tint: int, black: int, white: int, high: int, shadow: int, gamma: int, vig: int} null = ungültig */
     public static function parse(?string $v): ?array
     {
-        $out = ['p' => null, 's' => 100, 'b' => 100, 'c' => 100, 'k' => 0];
+        $out = ['p' => null, 's' => 100, 'b' => 100, 'c' => 100, 'k' => 0] + array_map(static fn (array $x): int => $x[2], self::TONES);
         $v = trim((string) $v);
         if ('' === $v) {
             return $out;
         }
-        if (strlen($v) > 60) {
+        if (strlen($v) > 200) {
             return null;
         }
         $seen = [];
@@ -71,6 +73,12 @@ final class Adjust
                 $key = 'k';
                 $n = (int) $m[1];
                 if ($n < self::SHARP[0] || $n > self::SHARP[1] || 0 !== $n % self::STEP) {
+                    return null;
+                }
+            } elseif (preg_match('~^(' . implode('|', array_keys(self::TONES)) . ')([+-]?\d{1,3})$~', $tok, $m)) {
+                $key = $m[1];
+                $n = (int) $m[2];
+                if ($n < self::TONES[$key][0] || $n > self::TONES[$key][1]) {
                     return null;
                 }
             } else {
@@ -107,6 +115,11 @@ final class Adjust
             if (isset($in['k']) && '' !== (string) $in['k']) {
                 $parts[] = 'sharp' . (int) $in['k'];
             }
+            foreach (self::TONES as $k => $x) {
+                if (isset($in[$k]) && '' !== (string) $in[$k]) {
+                    $parts[] = $k . (int) $in[$k];
+                }
+            }
             $in = implode(' ', $parts);
         }
         if (null !== $in && !is_string($in)) {
@@ -124,6 +137,11 @@ final class Adjust
         }
         if (0 !== $a['k']) {
             $parts[] = 'sharp' . $a['k'];
+        }
+        foreach (self::TONES as $k => $x) {
+            if ($x[2] !== $a[$k]) {
+                $parts[] = $k . $a[$k];
+            }
         }
 
         return implode(' ', $parts);
@@ -144,6 +162,12 @@ final class Adjust
         }
         if (0 !== $a['k']) {
             $out[] = $a['k'] > 0 ? \rex_i18n::rawMsg('image_editor_sharpened') : \rex_i18n::rawMsg('image_editor_softened');
+        }
+
+        foreach (self::TONES as $k => $x) {
+            if ($x[2] !== $a[$k]) {
+                $out[] = \rex_i18n::rawMsg('image_editor_tone_' . $k) . ' ' . ($a[$k] > 0 && $x[0] < 0 ? '+' : '') . $a[$k];
+            }
         }
 
         return implode(' · ', $out);
@@ -243,9 +267,10 @@ final class Adjust
             return;
         }
         $chain = self::chain($a);
-        if ($chain) {
+        $lut = self::toneLut($a);
+        if ($chain || $lut) {
             [$A, $t] = self::compose($chain);
-            self::gdMatrix($img, $A, $t);
+            self::gdMatrix($img, $A, $t, $lut);
         }
         if ($a['k'] > 0) {
             // Schärfen wie Intervention Image (GD) sharpen(round(k / 5)) in REDAXO 6 – gleiche Wirkung in beiden Versionen
@@ -259,13 +284,82 @@ final class Adjust
                 imagefilter($img, IMG_FILTER_GAUSSIAN_BLUR);
             }
         }
+        if ($a['vig'] > 0) {
+            self::vignette($img, $a['vig']);
+        }
     }
 
-    /** GD: Farbmatrix je Bildpunkt (Ausgabegrößen sind klein genug) */
-    private static function gdMatrix(GdImage $im, array $A, array $t): void
+    /**
+     * Tonwertkurve eines Kanals (0 = R, 1 = G, 2 = B) für 0…1 – Rechnung aus MediaPlace (MIT), gleich in _adjust.js.
+     *
+     * @param array<string, mixed> $a
+     */
+    public static function tone(int $channel, float $v, array $a): float
+    {
+        $clamp = static fn (float $x): float => max(0.0, min(1.0, $x));
+        if (0 !== $a['temp'] || 0 !== $a['tint']) {
+            $g = [2 ** ($a['temp'] / 200 + $a['tint'] / 400), 2 ** (-$a['tint'] / 200), 2 ** (-$a['temp'] / 200 + $a['tint'] / 400)];
+            $v = $clamp($v * $g[$channel] / (0.2126 * $g[0] + 0.7152 * $g[1] + 0.0722 * $g[2]));
+        }
+        if ($a['black'] > 0 || $a['white'] < 100) {
+            $v = $clamp(($v - $a['black'] / 100) / max(0.01, ($a['white'] - $a['black']) / 100));
+        }
+        if (0 !== $a['shadow'] || 0 !== $a['high']) {
+            $v = $clamp($v + 1.6875 * ($a['shadow'] / 100) * $v * (1 - $v) ** 2 + 1.6875 * ($a['high'] / 100) * $v ** 2 * (1 - $v));
+        }
+        if (0 !== $a['gamma']) {
+            $v = $clamp($v ** (1 / 2 ** ($a['gamma'] / 50)));
+        }
+
+        return $v;
+    }
+
+    /** @return list<list<float>>|null je Kanal 256 Werte (0–255), null = keine Wirkung */
+    private static function toneLut(array $a): ?array
+    {
+        $active = false;
+        foreach (self::TONES as $k => $x) {
+            $active = $active || ('vig' !== $k && $x[2] !== $a[$k]);
+        }
+        if (!$active) {
+            return null;
+        }
+
+        return array_map(static fn (int $c): array => array_map(static fn (int $i): float => 255 * self::tone($c, $i / 255, $a), range(0, 255)), [0, 1, 2]);
+    }
+
+    /** Abdunklung zum Rand, x/y 0…1 im fertigen Bild */
+    public static function vignetteFactor(float $x, float $y, float $amount): float
+    {
+        $t = max(0.0, min(1.0, (hypot(($x - 0.5) * 2, ($y - 0.5) * 2) - 0.45) / 0.8));
+
+        return 1 - ($amount / 100) * 0.7 * $t * $t * (3 - 2 * $t);
+    }
+
+    private static function vignette(GdImage $im, int $amount): void
     {
         $w = imagesx($im);
         $h = imagesy($im);
+        imagealphablending($im, false);
+        for ($y = 0; $y < $h; ++$y) {
+            for ($x = 0; $x < $w; ++$x) {
+                $f = self::vignetteFactor(($x + 0.5) / $w, ($y + 0.5) / $h, $amount);
+                if ($f < 1) {
+                    $c = imagecolorat($im, $x, $y);
+                    imagesetpixel($im, $x, $y, ($c & 0x7F000000) | ((int) round((($c >> 16) & 255) * $f) << 16) | ((int) round((($c >> 8) & 255) * $f) << 8) | (int) round(($c & 255) * $f));
+                }
+            }
+        }
+    }
+
+    /** GD: Farbmatrix je Bildpunkt (Ausgabegrößen sind klein genug) */
+    private static function gdMatrix(GdImage $im, array $A, array $t, ?array $lut = null): void
+    {
+        $w = imagesx($im);
+        $h = imagesy($im);
+        if (!imageistruecolor($im)) {
+            imagepalettetotruecolor($im);
+        }
         imagealphablending($im, false);
         $o = [$t[0] * 255, $t[1] * 255, $t[2] * 255];
         for ($y = 0; $y < $h; ++$y) {
@@ -274,6 +368,9 @@ final class Adjust
                 $r = ($c >> 16) & 255;
                 $g = ($c >> 8) & 255;
                 $b = $c & 255;
+                if ($lut) {
+                    [$r, $g, $b] = [$lut[0][$r], $lut[1][$g], $lut[2][$b]];
+                }
                 $nr = (int) max(0, min(255, round($A[0][0] * $r + $A[0][1] * $g + $A[0][2] * $b + $o[0])));
                 $ng = (int) max(0, min(255, round($A[1][0] * $r + $A[1][1] * $g + $A[1][2] * $b + $o[1])));
                 $nb = (int) max(0, min(255, round($A[2][0] * $r + $A[2][1] * $g + $A[2][2] * $b + $o[2])));
