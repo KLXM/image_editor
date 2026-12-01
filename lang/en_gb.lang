@@ -197,3 +197,4 @@ image_editor_tone_high = Highlights
 image_editor_tone_shadow = Shadows
 image_editor_tone_gamma = Midtones
 image_editor_tone_vig = Vignette
+image_editor_ui_panel_close = Close

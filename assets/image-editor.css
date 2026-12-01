@@ -268,3 +268,13 @@ body:has(.rex-shell) { --adm-r-box: 0; }
 .ia-slider[data-key="vig"]{--ia-track:linear-gradient(to right,#e8e8e8,#2b2b2b)}
 .ia-slider[data-key="c"]{--ia-track:linear-gradient(to right,#8c8c8c,#8c8c8c 50%,#000 50%,#fff)}
 .ia-slider[data-key="gamma"]{--ia-track:linear-gradient(to right,#3a3a3a,#8c8c8c,#dcdcdc)}
+.ie-status__acts{display:inline-flex;align-items:center;gap:10px;margin-left:auto}
+.ie-zoom{display:inline-grid;place-items:center;width:28px;height:28px;border:1px solid rgba(128,134,150,.35);border-radius:4px;background:transparent;color:inherit;cursor:pointer}
+.ie-zoom:hover{background:rgba(128,134,150,.14)}
+.ie-zoom:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.image-editor-box--compact .ie-status{margin:0}
+.ie-large{width:auto;max-width:96vw;max-height:96vh;padding:0;border:0;background:none;overflow:visible}
+.ie-large::backdrop{background:rgba(0,0,0,.82)}
+.ie-large img{display:block;max-width:96vw;max-height:94vh;width:auto;height:auto;cursor:zoom-out}
+.ie-large__close{position:fixed;top:14px;right:18px;width:44px;height:44px;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:28px;line-height:1;cursor:pointer}
+.ie-large__close:focus-visible{outline:2px solid #fff}

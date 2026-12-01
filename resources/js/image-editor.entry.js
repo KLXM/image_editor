@@ -74,6 +74,19 @@ async function crop({ file, api, ratio = '', lock = false }) {
  */
 const ICONS = { crop: 'fa-crop-simple', rotate: 'fa-rotate-right', flip: 'fa-right-left', straighten: 'fa-ruler-horizontal', perspective: 'fa-vector-square', adjust: 'fa-sliders' };
 
+/** Edited version in large */
+function zoom(m) {
+  const d = document.createElement('dialog');
+  d.className = 'ie-large';
+  d.setAttribute('aria-label', m.display || m.file);
+  d.innerHTML = `<button type="button" class="ie-large__close" aria-label="${esc(t('Schließen'))}">×</button><img src="${esc(String(m.large || m.url).replace(/&amp;/g, '&'))}" alt="">`;
+  document.body.append(d);
+  d.addEventListener('click', (e) => { e.stopPropagation(); d.close(); });
+  d.addEventListener('keydown', (e) => e.stopPropagation());
+  d.addEventListener('close', () => d.remove());
+  d.showModal();
+}
+
 /** Tells other add-ons (media pool views) that the output of a file changed. */
 const changed = (filename) => document.dispatchEvent(new CustomEvent('media:changed', { detail: { filename } }));
 
@@ -96,7 +109,7 @@ function init(scope = document) {
         <div class="ie-pv" data-ie-focus tabindex="0" role="group" aria-label="${esc(t('Fokuspunkt: klicken oder Pfeiltasten'))}" title="${esc(t('Ins Bild klicken: Fokuspunkt setzen'))}">
           <img src="${esc(m.url)}" alt="" draggable="false"><span class="ie-pv__dot${m.focus_set ? '' : ' is-auto'}" data-css="left:${f.x}%;top:${f.y}%"></span>
         </div>
-        <p class="ie-status"><span data-image-editor-state aria-live="polite">${esc(note || (m.focus_set ? t('Fokuspunkt gesetzt') : t('Ins Bild klicken: Fokuspunkt setzen')))}</span>${undo !== null ? `<button type="button" class="ie-link" data-ie-undo>${esc(t('Rückgängig'))}</button>` : m.focus_set ? `<button type="button" class="ie-link" data-ie-nofocus>${esc(t('Fokuspunkt entfernen'))}</button>` : ''}</p>
+        <p class="ie-status"><span data-image-editor-state aria-live="polite">${esc(note || (m.focus_set ? t('Fokuspunkt gesetzt') : t('Ins Bild klicken: Fokuspunkt setzen')))}</span><span class="ie-status__acts">${undo !== null ? `<button type="button" class="ie-link" data-ie-undo>${esc(t('Rückgängig'))}</button>` : m.focus_set ? `<button type="button" class="ie-link" data-ie-nofocus>${esc(t('Fokuspunkt entfernen'))}</button>` : ''}<button type="button" class="ie-zoom" data-ie-zoom title="${esc(t('Vergrößern'))}" aria-label="${esc(t('Vergrößern'))}"><i class="rex-icon fa-up-right-and-down-left-from-center" aria-hidden="true"></i></button></span></p>
         <div class="ie-tools" role="toolbar" aria-label="${esc(t('Bild bearbeiten'))}">${[...EDIT_TOOLS, 'adjust'].map((k) => `<button type="button" class="ie-tool${active[k] ? ' is-active' : ''}" ${k === 'adjust' ? 'data-ie-adjust="adjust"' : `data-ie-tool="${k}"`}><i class="rex-icon ${ICONS[k] || ''}" aria-hidden="true"></i><span>${esc(labels[k])}</span></button>`).join('')}</div>
         <details class="ie-more"${open_ ? ' open' : ''}><summary>${esc(t('Zuschnitte je Format'))}${own ? ` <span class="ie-count">${own}</span>` : ''}</summary>
           <div class="ie-thumbs">${(m.ratios || []).map((r) => `<button type="button" class="ie-thumb${m.crops?.[r] ? ' is-set' : ''}" data-ie-ratio="${r}" title="${esc(m.crops?.[r] ? t('Eigener Ausschnitt') : t('Automatisch (Fokuspunkt)'))}">
@@ -129,7 +142,7 @@ function init(scope = document) {
     box.addEventListener('click', async (e) => {
       e.stopPropagation();   // media pool views must not treat the click as a selection in their grid
       const pv = e.target.closest('[data-ie-focus]');
-      const b = e.target.closest('[data-ie-tool],[data-ie-adjust],[data-ie-ratio],[data-ie-undo],[data-ie-nofocus],[data-ie-reset]');
+      const b = e.target.closest('[data-ie-tool],[data-ie-adjust],[data-ie-ratio],[data-ie-undo],[data-ie-nofocus],[data-ie-reset],[data-ie-zoom]');
       try {
         if (pv) {
           const r = pv.querySelector('img').getBoundingClientRect(), pc = (v) => Math.round(Math.min(100, Math.max(0, v * 100)) * 10) / 10;
@@ -140,6 +153,7 @@ function init(scope = document) {
         }
         if (!b) return;
         e.preventDefault();
+        if ('ieZoom' in b.dataset) { zoom(m); return; }
         if ('ieUndo' in b.dataset) { await setFocus(undo || null, t('Rückgängig gemacht'), null); return; }
         if ('ieNofocus' in b.dataset) { await setFocus(null, t('Fokuspunkt entfernt'), { ...m.focus }); return; }
         let item;

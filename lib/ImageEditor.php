@@ -488,6 +488,7 @@ final class ImageEditor
             'file' => $file,
             'display' => '' !== $media->getTitle() ? $media->getTitle() : $file,
             'url' => self::url($file, 1280),
+            'large' => self::url($file, 2560),
             'thumb' => self::url($file, 320),
             'base' => self::mmUrl('image_editor_base', $file, self::version($file)),
             'original' => $media->getUrl(),
