@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.8 – 2026-12-01
+
+- `Logo::html()`: Option `settings` überschreibt Größe, Lage und Innenabstand eines Logos nur für diese Ausgabe.
+- `Logo::html()`: Seitenverhältnis `auto` (ohne festen Rahmen, Höhe folgt dem Logo) mit `align` left/center.
+- Einpassen: Gibt es in der Kategorie keine anderen Logos, erscheinen zum Vergleich Logos aus anderen Kategorien.
+
 ## 1.0.0-beta.7 – 2026-12-01
 
 - **Fokuspunkt & Zuschnitte** in einem Dialog: großes Bild mit verschiebbarem Punkt, alle Formate folgen sofort. Ein Klick auf ein Format öffnet dessen Ausschnitt. Ein Klick auf die Vorschau verstellt den Fokuspunkt nicht mehr.
