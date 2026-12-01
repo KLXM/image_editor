@@ -1,53 +1,85 @@
 <?php
 
 /**
- * image_editor für REDAXO 5: Zuschnitte je Bildformat (aus KLXM Studio, MIT).
- * Bearbeiten macht MediaPlace, den Fokuspunkt focuspoint – dieses AddOn ergänzt die Ausschnitte je Format.
+ * image_editor für REDAXO 5 – Bilder zerstörungsfrei bearbeiten, Fokuspunkt, Zuschnitte je Format (aus KLXM Studio, MIT).
  *
  * @var rex_addon $this
  */
 
-use FriendsOfRedaxo\ImageEditor\ImageEditor;
+use Klxm\ImageEditor\Focus;
+use Klxm\ImageEditor\ImageEditor;
+use Klxm\ImageEditor\MediaplaceWidget;
+use Klxm\ImageEditor\Texts;
 
 rex_media_manager::addEffect(rex_effect_image_editor::class);
 
-// Breiten „typ__breite“ (z. B. image_editor_16x9__640): Effekte des Grundtyps mit dieser Breite. LATE, weil
-// media_srcset jede „typ__breite“-Anfrage auf die Effekte des Grundtyps setzt – für image_editor_* entscheidet dieses AddOn.
+// Ohne das AddOn focuspoint: dessen Effekt und Klassen bereitstellen (Typen, media_srcset und builder laufen weiter)
+if (Focus::replacesFocuspoint()) {
+    require_once __DIR__ . '/compat/effect_abstract_focuspoint.php';
+    require_once __DIR__ . '/compat/effect_focuspoint_fit.php';
+    require_once __DIR__ . '/compat/FocuspointMedia.php';
+    rex_media_manager::addEffect(rex_effect_focuspoint_fit::class);
+}
+
+// Bearbeitete Fassung in allen Media-Manager-Typen als Quelle (Ausnahmen: Einstellung exclude_types, z. B. Downloads)
+rex_extension::register('MEDIA_MANAGER_INIT', static function (rex_extension_point $ep): void {
+    $manager = $ep->getSubject();
+    $type = (string) $ep->getParam('type', '');
+    if ($manager instanceof rex_media_manager && !in_array($type, (array) rex_config::get('image_editor', 'exclude_types', []), true)) {
+        ImageEditor::useEdited($manager->getMedia());
+    }
+});
+
+// Breiten „typ__breite“ (z. B. image_editor_16x9__640): Effekte des Grundtyps mit dieser Breite. LATE, weil media_srcset
+// jede „typ__breite“-Anfrage auf die Effekte des Grundtyps setzt – für image_editor_* entscheidet dieses AddOn.
 rex_extension::register('MEDIA_MANAGER_FILTERSET', static function (rex_extension_point $ep) {
-    return ImageEditor::filterset((string) $ep->getParam('rex_media_type')) ?? $ep->getSubject();
+    return ImageEditor::filterset((string) $ep->getParam('rex_media_type'), rex_media_manager::getMediaFile()) ?? $ep->getSubject();
 }, rex_extension::LATE);
 
-// Original geändert (z. B. in MediaPlace zugeschnitten, andere Maße) oder gelöscht: Ausschnitte passen nicht mehr
-rex_extension::register('MEDIA_UPDATED', static fn (rex_extension_point $ep) => ImageEditor::check((string) $ep->getParam('filename')));
+// Anpassung (Effekte, Helligkeit …) auch in allen anderen Typen: nach deren Effekten, vor der Formatwahl. LATE, damit die
+// Effekte der Sets (media_srcset, builder) schon feststehen.
+rex_extension::register('MEDIA_MANAGER_FILTERSET', static function (rex_extension_point $ep): array {
+    return ImageEditor::withAdjust((array) $ep->getSubject(), (string) $ep->getParam('rex_media_type'), rex_media_manager::getMediaFile());
+}, rex_extension::LATE);
+
+// Original ersetzt (andere Maße) oder gelöscht: Bearbeitung passt nicht mehr
+rex_extension::register('MEDIA_UPDATED', static function (rex_extension_point $ep): void {
+    $file = (string) $ep->getParam('filename');
+    $orig = ImageEditor::stored($file)['orig'] ?? null;
+    $media = rex_media::get($file);
+    if ($orig && $media && !in_array([(int) $media->getWidth(), (int) $media->getHeight()], [[$orig['w'], $orig['h']], [$orig['h'], $orig['w']]], true)) {
+        ImageEditor::forget($file);
+    }
+});
 rex_extension::register('MEDIA_DELETED', static fn (rex_extension_point $ep) => ImageEditor::forget((string) $ep->getParam('filename')));
 
-// MediaPlace: Feldtyp „Zuschnitte je Format“ für die Detailansicht (unter MediaPlace → Metainfo Felder anlegen)
+// MediaPlace: Werkzeuge in der Detailansicht
 rex_extension::register('MEDIAPLACE_WIDGET_TYPES', static function (rex_extension_point $ep): array {
     $types = $ep->getSubject();
-    $types['image_editor_crops'] = [
-        'label' => 'Zuschnitte je Format (image_editor)',
-        'class' => FriendsOfRedaxo\ImageEditor\MediaplaceWidget::class,
-        'fragment' => 'image_editor/mediaplace_crops.php',
+    $types['image_editor'] = [
+        'label' => 'Bild bearbeiten (image_editor)',
+        'class' => MediaplaceWidget::class,
+        'fragment' => 'image_editor/mediaplace.php',
     ];
 
     return $types;
 });
 
 if (rex::isBackend() && rex::getUser()) {
-    // media_negotiator nachträglich installiert oder entfernt: Typen angleichen (AVIF/WebP je nach Browser bzw. WebP)
+    // media_negotiator nachträglich installiert oder entfernt: Typen angleichen
     if ($this->getConfig('negotiator') !== rex_addon::get('media_negotiator')->isAvailable()) {
         ImageEditor::syncTypes();
     }
-    // MediaPlace: Feld „Zuschnitte je Format“ einmalig anlegen
     ImageEditor::ensureMediaplaceField();
-    // Skript überall im Backend: MediaPlace öffnet seine Detailansicht auf jeder Seite
+    // überall im Backend: MediaPlace und der Medienpool öffnen sich auch über anderen Seiten
     rex_view::addCssFile($this->getAssetsUrl('image-editor.css'));
     rex_view::addJsFile($this->getAssetsUrl('image-editor.js'));
+    rex_view::setJsProperty('image_editor_i18n', Texts::all());
 
-    // Klassischer Medienpool: Box unter der Vorschau des Medienpools
     rex_extension::register('MEDIA_DETAIL_SIDEBAR', static function (rex_extension_point $ep): string {
-        $box = ImageEditor::box((string) $ep->getParam('filename'));
+        // bearbeitbare Bilder: unsere Vorschau (mit Fokuspunkt) ersetzt die des Medienpools
+        $panel = ImageEditor::sidebar((string) $ep->getParam('filename'));
 
-        return (string) $ep->getSubject() . ('' !== $box ? '<section class="panel panel-default image-editor-panel"><header class="panel-heading"><div class="panel-title"><i class="rex-icon fa-crop"></i> Zuschnitte je Format</div></header><div class="panel-body">' . $box . '</div></section>' : '');
+        return str_contains($panel, 'data-image-editor=') ? $panel : (string) $ep->getSubject() . $panel;
     });
 }

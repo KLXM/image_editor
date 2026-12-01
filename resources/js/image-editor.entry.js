@@ -1,74 +1,143 @@
 /*
- * image_editor für REDAXO 5 – Zuschnitte je Bildformat (Dialog aus KLXM Studio, MIT).
+ * klxm/image_editor – image editor from KLXM Studio (_imageedit.js, MIT) for REDAXO: window.ImageEditor.
  *
- * Boxen [data-image-editor] (klassischer Medienpool, MediaPlace-Detailansicht) zeigen je Format eine Vorschau;
- * ein Klick öffnet den Ausschnitt dieses Formats. MediaPlace lädt seine Detailansicht nachträglich – ein
- * MutationObserver verbindet neue Boxen.
+ *   ImageEditor.open({ file, api, tool })   open the dialog → Promise: saved data (item) or undefined
+ *   ImageEditor.adjust({ file, api, tab })  dialog "Adjust image" (tab: adjust | focus)
+ *   ImageEditor.crop({ file, api, ratio })   crop per aspect ratio (16:9, 4:3 …) – ratio = preselected ratio
+ *   ImageEditor.setLayer(el)                layer for the dialog (e.g. Shadow DOM of an editor); include the CSS there
+ *   ImageEditor.init(scope)                 connect toolbars [data-image-editor] in the backend (media pool)
  *
- * API: POST file, action=info|crop (ratio, rect) → { ok, item | error }
+ * API (assets: ImageEditorAddon::config()['api']): POST file, action=info|save, ops → { ok, item | error }.
  */
+import { editImage, EDIT_TOOLS } from './_imageedit.js';
+import { setLayer, applyCss } from './_shadow.js';
+import { adjustImage } from './_adjust.js';
 import { cropImage } from './_crop.js';
+import { t, setTexts, hasTexts } from './_i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const LABELS = () => ({ crop: t('Zuschneiden'), rotate: t('Drehen'), flip: t('Spiegeln'), straighten: t('Ausrichten'), perspective: t('Entzerren') });
 
 async function call(api, data) {
   const fd = new FormData();
   for (const [k, v] of Object.entries(data)) fd.append(k, typeof v === 'string' ? v : JSON.stringify(v));
+  // texts of the interface in the user's language: the first call asks for them if the page did not provide them
+  if (!hasTexts()) fd.append('i18n', '1');
   let res;
   try {
     res = await fetch(String(api).replace(/&amp;/g, '&'), { method: 'POST', body: fd, credentials: 'same-origin' });
   } catch {
-    throw new Error('Keine Verbindung zum Server.');
+    throw new Error(t('Keine Verbindung zum Server.'));
   }
-  const json = await res.json().catch(() => ({ ok: false, error: 'Sitzung abgelaufen – bitte die Seite neu laden.' }));
-  if (!json.ok) throw new Error(json.error || 'Unbekannter Fehler.');
+  const json = await res.json().catch(() => ({ ok: false, error: t('Sitzung abgelaufen – bitte die Seite neu laden.') }));
+  if (json.i18n) setTexts(json.i18n);
+  if (!json.ok) throw new Error(json.error || t('Unbekannter Fehler.'));
   return json.item;
 }
 
-/** Ausschnitt-Dialog für ein Format → Promise: item oder undefined */
-async function crop({ file, api, ratio = '' }) {
+async function open({ file, api, tool = 'crop' }) {
   const m = await call(api, { file, action: 'info' });
   if (m.editable) throw new Error(m.editable);
-  return cropImage(m, { ratio, only: ratio, save: (r, rect) => call(api, { file, action: 'crop', ratio: r, rect: JSON.stringify(rect) }) });
-}
-
-function connect(box) {
-  if (box.dataset.ieReady) return;
-  box.dataset.ieReady = '1';
-  const cfg = JSON.parse(box.dataset.imageEditor);
-  let m;
-  const render = () => {
-    box.innerHTML = `
-      <div class="ie-thumbs">${(m.ratios || []).map((r) => `<button type="button" class="ie-thumb${m.crops?.[r] ? ' is-set' : ''}" data-ie-ratio="${r}" title="${m.crops?.[r] ? 'Eigener Ausschnitt' : 'Automatisch (Fokuspunkt)'}">
-        <span class="ie-thumb__img" style="aspect-ratio:${r.replace(':', '/')}"><img src="${esc(m.thumbs?.[r] || '')}" alt="" loading="lazy"></span><span class="ie-thumb__r">${r}</span></button>`).join('')}</div>
-      <p class="help-block ie-hint">Klick auf ein Format: Ausschnitt wählen (ziehen, zoomen). Ohne eigenen Ausschnitt wird um den Fokuspunkt geschnitten${m.focuspoint ? ' (focuspoint)' : ''}; ein Punkt zeigt einen eigenen Ausschnitt.</p>
-      <p class="help-block text-danger" data-image-editor-state hidden></p>`;
-  };
-  const fail = (err) => { const st = box.querySelector('[data-image-editor-state]'); if (st) { st.textContent = err.message; st.hidden = false; } };
-  call(cfg.api, { file: cfg.file, action: 'info' }).then((item) => { m = item; render(); }).catch((err) => { box.textContent = err.message; });
-  box.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-ie-ratio]');
-    if (!b || !m) return;
-    e.preventDefault();
-    e.stopPropagation();   // MediaPlace soll den Klick nicht als Auswahl im Raster werten
-    try {
-      const item = await crop({ file: cfg.file, api: cfg.api, ratio: b.dataset.ieRatio });
-      if (item) { m = item; render(); }
-    } catch (err) { fail(err); }
+  return editImage(m, {
+    tool,
+    save: async (ops) => ({ item: await call(api, { file, action: 'save', ops: JSON.stringify(ops || {}) }) }),
   });
 }
 
-function init(scope = document) {
-  scope.querySelectorAll?.('[data-image-editor]').forEach(connect);
+/** Dialog "Adjust image" (effects, sliders, focal point, fit) → Promise: item or undefined */
+async function adjust({ file, api, tab = 'adjust' }) {
+  const m = await call(api, { file, action: 'info' });
+  if (m.editable) throw new Error(m.editable);
+  return adjustImage(m, {
+    tab,
+    save: (v) => call(api, { file, action: 'adjust', fx: v.fx, focus: JSON.stringify(v.focus), fit: v.fit }),
+  });
 }
 
-window.ImageEditor = { crop, init };
+/** Crop per aspect ratio → Promise: item (after the last saved ratio) or undefined */
+async function crop({ file, api, ratio = '' }) {
+  const m = await call(api, { file, action: 'info' });
+  if (m.editable) throw new Error(m.editable);
+  return cropImage(m, {
+    ratio,
+    only: ratio,
+    save: (r, rect) => call(api, { file, action: 'crop', ratio: r, rect: JSON.stringify(rect) }),
+  });
+}
+
+const FIT_LABEL = () => ({ cover: t('Füllen (zuschneiden) – wie im Kit'), contain: t('Einpassen (ganzes Bild im Rahmen)'), original: t('Originalformat (Rahmen passt sich an)') });
+
+/**
+ * Media pool (sidebar of an image), like the media library in KLXM Studio: preview with focal point (click into the image),
+ * tools, "crops per ratio" (click opens the crop of that ratio), adjust and display in the frame.
+ */
+function init(scope = document) {
+  scope.querySelectorAll('[data-image-editor]').forEach(async (box) => {
+    if (box.dataset.ieReady) return;
+    box.dataset.ieReady = '1';
+    const cfg = JSON.parse(box.dataset.imageEditor);
+    const state = box.querySelector('[data-image-editor-state]');
+    const fail = (err) => { if (state) { state.textContent = err.message; state.classList.add('ie-help--error'); } };
+    let m;
+    try { m = await call(cfg.api, { file: cfg.file, action: 'info' }); } catch (err) { fail(err); return; }
+
+    const render = () => {
+      const f = m.focus || { x: 50, y: 50 };
+      const labels = LABELS(), fits = FIT_LABEL();
+      box.innerHTML = `
+        <div class="ie-pv" data-ie-focus title="${esc(t('Ins Bild klicken: Fokuspunkt setzen'))}">
+          <img src="${esc(m.url)}" alt="" draggable="false"><span class="ie-pv__dot" data-css="left:${f.x}%;top:${f.y}%"></span>
+        </div>
+        <p class="ie-orig"><a href="${esc(m.original)}" target="_blank" rel="noopener">${esc(t('Original ansehen'))}</a>${m.original_size ? ` · ${m.original_size.w} × ${m.original_size.h} px` : ''}</p>
+        <div class="ie-bar" role="toolbar" aria-label="${esc(t('Bild bearbeiten'))}">${EDIT_TOOLS.map((k) => `<button type="button" class="ie-bar__btn" data-ie-tool="${k}"><span>${esc(labels[k])}</span></button>`).join('')}</div>
+        <p class="ie-help">${esc(t('Fokuspunkt: ins Bild klicken (z. B. aufs Gesicht). Dieser Bereich bleibt in jedem Format sichtbar.'))}</p>
+        <h4 class="ie-sec">${esc(t('Zuschnitte je Format'))} <small>– ${esc(t('klicken zum Zoomen und Zuschneiden'))}</small></h4>
+        <div class="ie-thumbs">${(m.ratios || []).map((r) => `<button type="button" class="ie-thumb${m.crops?.[r] ? ' is-set' : ''}" data-ie-ratio="${r}" title="${esc(m.crops?.[r] ? t('Eigener Ausschnitt') : t('Automatisch (Fokuspunkt)'))}">
+          <span class="ie-thumb__img" data-css="aspect-ratio:${r.replace(':', '/')}"><img src="${esc(m.thumbs?.[r] || '')}" alt="" loading="lazy"></span><span class="ie-thumb__r">${r}</span></button>`).join('')}</div>
+        <h4 class="ie-sec">${esc(t('Anpassen'))} <small>– ${esc(t('Effekte, Sättigung, Helligkeit, Kontrast, Schärfe'))}</small></h4>
+        <p class="ie-row"><span>${esc(m.fx_label || t('Original (ohne Anpassung)'))}</span><button type="button" class="btn btn-default btn-xs" data-ie-adjust="adjust">${esc(t('Anpassen …'))}</button></p>
+        <h4 class="ie-sec">${esc(t('Darstellung im Rahmen'))} <small>– ${esc(t('füllen, einpassen oder Originalformat'))}</small></h4>
+        <p class="ie-row"><span>${esc(fits[m.fit] || fits.cover)}</span><button type="button" class="btn btn-default btn-xs" data-ie-adjust="focus">${esc(t('Rahmen …'))}</button></p>
+        <p class="ie-help" data-image-editor-state>${m.edit || m.fx ? `<strong>${esc(t('Bearbeitet'))}</strong> – ${esc(t('das Original bleibt erhalten.'))}` : esc(t('Das Original bleibt immer erhalten.'))}</p>`;
+      applyCss(box);
+    };
+    render();
+
+    box.addEventListener('click', async (e) => {
+      e.stopPropagation();   // MediaPlace must not treat the click as a selection in its grid
+      const pv = e.target.closest('[data-ie-focus]');
+      const b = e.target.closest('[data-ie-tool],[data-ie-adjust],[data-ie-ratio]');
+      try {
+        if (pv) {
+          // focal point: click into the image, adjustment and frame stay
+          const r = pv.querySelector('img').getBoundingClientRect();
+          const focus = { x: Math.round(Math.min(100, Math.max(0, (e.clientX - r.left) / r.width * 100)) * 10) / 10, y: Math.round(Math.min(100, Math.max(0, (e.clientY - r.top) / r.height * 100)) * 10) / 10 };
+          pv.querySelector('.ie-pv__dot').style.cssText = `left:${focus.x}%;top:${focus.y}%`;
+          m = await call(cfg.api, { file: cfg.file, action: 'adjust', fx: m.fx || '', focus: JSON.stringify(focus), fit: m.fit || 'cover' });
+          render();
+          return;
+        }
+        if (!b) return;
+        const item = b.dataset.ieAdjust
+          ? await adjust({ file: cfg.file, api: cfg.api, tab: b.dataset.ieAdjust })
+          : b.dataset.ieRatio ? await crop({ file: cfg.file, api: cfg.api, ratio: b.dataset.ieRatio })
+          : await open({ file: cfg.file, api: cfg.api, tool: b.dataset.ieTool });
+        if (!item) return;
+        m = item.ratios ? item : await call(cfg.api, { file: cfg.file, action: 'info' });
+        render();
+      } catch (err) {
+        fail(err);
+      }
+    });
+  });
+}
+
+window.ImageEditor = { open, adjust, crop, init, setLayer, setTexts };
+// REDAXO 5: new markup (PJAX, media pool popups, MediaPlace) – watch the document instead of relying on one event
 const start = () => {
   init(document);
   new MutationObserver((list) => list.forEach((r) => r.addedNodes.forEach((n) => {
-    if (n.nodeType !== 1) return;
-    if (n.matches?.('[data-image-editor]')) connect(n);
-    init(n);
+    if (n.nodeType === 1 && (n.matches?.('[data-image-editor]') || n.querySelector?.('[data-image-editor]'))) init(n.parentElement || document);
   }))).observe(document.body, { childList: true, subtree: true });
 };
 if (document.readyState !== 'loading') start();

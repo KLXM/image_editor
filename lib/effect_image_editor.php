@@ -1,36 +1,61 @@
 <?php
 
-use FriendsOfRedaxo\ImageEditor\ImageEditor;
+use Klxm\ImageEditor\Adjust;
+use Klxm\ImageEditor\ImageEditor;
 
 /**
- * Media-Manager-Effekt „Ausschnitt je Format“: schneidet auf ein Format (eigener Ausschnitt der Redaktion, sonst um den
- * Fokuspunkt aus focuspoint) und verkleinert auf eine Breite. Danach z. B. media_negotiator oder „Bildformat“.
+ * Media-Manager-Effekt „Bildeditor“: nimmt die bearbeitete Fassung (Zuschneiden, Drehen …), schneidet auf ein Format
+ * (eigener Ausschnitt oder um den Fokuspunkt), verkleinert auf eine Breite und wendet die Anpassung an.
+ * In eigenen Typen an erster Stelle einsetzen; danach z. B. „Bildformat“ (WebP).
  */
 class rex_effect_image_editor extends rex_effect_abstract
 {
     public function execute()
     {
         $file = $this->media->getMediaFilename();
-        if (in_array(strtolower(pathinfo($file, PATHINFO_EXTENSION)), ['svg', 'gif'], true)) {
+        $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+        if (in_array($ext, ['svg', 'gif'], true)) {
             return;   // Vektorgrafiken und Animationen unverändert
         }
         $ratio = (string) ($this->params['ratio'] ?? '');
-        $ratio = in_array($ratio, ImageEditor::RATIOS, true) ? $ratio : '';
+        $ratio = in_array($ratio, [...ImageEditor::RATIOS, ImageEditor::SHARE_RATIO], true) ? $ratio : '';
+        $mode = (string) ($this->params['mode'] ?? '');
         $width = max(0, (int) ($this->params['width'] ?? 0));
-        if ('' === $ratio && 0 === $width) {
-            return;
+        $fx = 'no' !== ($this->params['adjust'] ?? 'yes') ? ImageEditor::fx($file) : '';
+        $edited = null !== ImageEditor::master($file);
+        if (!$edited && '' === $ratio && 0 === $width && '' === $fx) {
+            return;   // nichts zu tun: Original unverändert ausliefern
+        }
+
+        if ('adjust' !== $mode) {
+            ImageEditor::useEdited($this->media);
         }
         $this->media->asImage();
         $img = $this->media->getImage();
         $W = imagesx($img);
         $H = imagesy($img);
+
         if ('' !== $ratio) {
             [$x, $y, $w, $h] = ImageEditor::cropBox($file, $ratio, $W, $H);
             $img = $this->copy($img, $x, $y, $w, $h, $w, $h);
             [$W, $H] = [$w, $h];
         }
-        if ($width > 0 && $W > $width) {
-            $img = $this->copy($img, 0, 0, $W, $H, $width, max(1, (int) round($H * $width / $W)));
+        if ('share' === $mode) {
+            $img = $this->copy($img, 0, 0, $W, $H, 1200, 630);   // genau 1200 × 630, kleine Bilder werden vergrößert
+        } elseif ($width > 0 && $W > $width) {
+            $nh = max(1, (int) round($H * $width / $W));
+            $img = $this->copy($img, 0, 0, $W, $H, $width, $nh);
+        }
+        if ('' !== $fx) {
+            Adjust::apply($img, $fx);
+        }
+        if ('backdrop' === $mode) {
+            for ($i = 0; $i < 4; ++$i) {
+                imagefilter($img, IMG_FILTER_GAUSSIAN_BLUR);
+            }
+        }
+        if (in_array($mode, ['share', 'backdrop'], true)) {
+            $img = $this->opaque($img);
         }
         $this->media->setImage($img);
         $this->media->refreshImageDimensions();
@@ -46,9 +71,20 @@ class rex_effect_image_editor extends rex_effect_abstract
         return $dst;
     }
 
+    /** Transparenz auf Weiß (JPEG) */
+    private function opaque(GdImage $src): GdImage
+    {
+        $dst = imagecreatetruecolor(imagesx($src), imagesy($src));
+        imagefill($dst, 0, 0, (int) imagecolorallocate($dst, 255, 255, 255));
+        imagealphablending($dst, true);
+        imagecopy($dst, $src, 0, 0, 0, 0, imagesx($src), imagesy($src));
+
+        return $dst;
+    }
+
     public function getName()
     {
-        return 'Ausschnitt je Format (image_editor)';
+        return 'Bildeditor (bearbeitete Fassung, Format, Breite)';
     }
 
     public function getParams()
@@ -60,13 +96,28 @@ class rex_effect_image_editor extends rex_effect_abstract
                 'type' => 'select',
                 'options' => ['', ...ImageEditor::RATIOS],
                 'default' => '',
-                'notice' => 'Eigener Ausschnitt der Redaktion, sonst um den Fokuspunkt. Leer = Seitenverhältnis des Bildes.',
+                'notice' => 'Leer = Seitenverhältnis des Bildes. Sonst eigener Ausschnitt der Redaktion bzw. um den Fokuspunkt.',
             ],
             [
                 'label' => 'Breite (px)',
                 'name' => 'width',
                 'type' => 'int',
-                'notice' => 'Höchstbreite, 0 = volle Größe (über „typ__breite“ wird sie je Anfrage gesetzt)',
+                'notice' => 'Höchstbreite, 0 = volle Größe',
+            ],
+            [
+                'label' => 'Anpassung anwenden',
+                'name' => 'adjust',
+                'type' => 'select',
+                'options' => ['yes', 'no'],
+                'default' => 'yes',
+                'notice' => 'Effekte, Sättigung, Helligkeit, Kontrast, Schärfe aus dem Bildeditor',
+            ],
+            [
+                'label' => 'Sonderform',
+                'name' => 'mode',
+                'type' => 'select',
+                'options' => ['', 'share', 'backdrop', 'adjust'],
+                'default' => '',
             ],
         ];
     }

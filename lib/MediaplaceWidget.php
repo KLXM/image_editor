@@ -1,6 +1,6 @@
 <?php
 
-namespace FriendsOfRedaxo\ImageEditor;
+namespace Klxm\ImageEditor;
 
 /**
  * Feldtyp für MediaPlace (MEDIAPLACE_WIDGET_TYPES). Speichert nichts in den MediaPlace-Metadaten – die Ausschnitte
