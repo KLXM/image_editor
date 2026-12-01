@@ -699,6 +699,14 @@ final class ImageEditor
                 }
             }
         }
+        // Typen ohne Seitenverhältnis, die nur verkleinern (Newsletter, Teilen-Bild …): ebenso. Vorschauen im Backend zeigen das ganze Bild.
+        if (isset(self::crops($file)['original']) && 'image_editor' !== $set[0]['effect'] && 1 !== preg_match('/^(rex_media_|mediaplace_)/', $type)) {
+            $effects = array_column($set, 'effect');
+            $ratios = array_filter($set, static fn (array $e): bool => '' !== (string) ($e['params']['ratio'] ?? ''));
+            if (in_array('resize', $effects, true) && [] === $ratios && [] === array_intersect($effects, ['crop', 'focuspoint_fit', 'convert2img', 'workspace'])) {
+                array_unshift($set, ['effect' => 'image_editor', 'params' => ['ratio' => 'original', 'width' => 0, 'adjust' => 'no', 'mode' => 'crop']]);
+            }
+        }
         if ('' === self::fx($file)) {
             return $set;
         }

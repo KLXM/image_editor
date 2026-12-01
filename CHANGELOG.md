@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-beta.10 – 2026-12-02
+
+- Der eigene Ausschnitt „Original“ gilt auch in Typen, die nur verkleinern (z. B. Newsletter- und Teilen-Bilder).
+
 ## 1.0.0-beta.9 – 2026-12-02
 
 - Neun Media-Manager-Typen weniger: Formate stehen in der Adresse (`image_editor__16x9__640`), ein Typ genügt. Frühere Adressen (`image_editor_16x9__640`) gelten weiter.
