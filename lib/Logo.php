@@ -148,15 +148,24 @@ final class Logo
     /**
      * Logo im Rahmen ausgeben (alles per style, kein eigenes Stylesheet nötig).
      *
-     * @param array{alt?: string, class?: string, sizes?: string, bg?: string, border?: bool, loading?: string} $opts bg/border überschreiben die Einstellung des Logos
+     * $ratio 'auto': ohne festes Seitenverhältnis. Die Höhe folgt dem Logo, die Größe entspricht der im 3:2-Rahmen, die Lage (x, y) entfällt.
+     * Dann gilt $opts['align'] ('left' oder 'center').
+     *
+     * @param array{alt?: string, class?: string, sizes?: string, bg?: string, border?: bool, loading?: string, align?: string, settings?: array{scale?: int|float, x?: int|float, y?: int|float, pad?: int}} $opts bg, border und settings überschreiben die Einstellung des Logos, nur für diese Ausgabe
      */
     public static function html(string $file, string $ratio = '3:2', array $opts = []): string
     {
+        $auto = 'auto' === $ratio;
         $media = rex_media::get($file);
-        if (!$media || !self::supported($media) || !preg_match('/^(\d+):(\d+)$/', $ratio, $m) || !(int) $m[1] || !(int) $m[2]) {
+        if (!$media || !self::supported($media) || !preg_match('/^(\d+):(\d+)$/', $auto ? '3:2' : $ratio, $m) || !(int) $m[1] || !(int) $m[2]) {
             return '';
         }
         $s = self::settings($file);
+        foreach (['scale' => [30, 250], 'x' => [-50, 50], 'y' => [-50, 50], 'pad' => [0, 30]] as $key => [$min, $max]) {
+            if (is_numeric($opts['settings'][$key] ?? null)) {
+                $s[$key] = max($min, min($max, (float) $opts['settings'][$key]));
+            }
+        }
         $src = self::source($file);
         $b = $src['box'];
         $aspect = ($src['w'] * $b['w']) / ($src['h'] * $b['h']);
@@ -166,6 +175,13 @@ final class Logo
         $frame = 'position:relative;display:block;overflow:hidden;aspect-ratio:' . $m[1] . '/' . $m[2] . ($bg ? ';' . $bg : '') . (($opts['border'] ?? $s['border']) ? ';box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)' : '');
         $item = 'position:absolute;display:block;overflow:hidden;left:' . $l['left'] . '%;top:' . $l['top'] . '%;width:' . $l['width'] . '%;aspect-ratio:' . round($aspect, 5) . ';transform:translate(-50%,-50%)'
             . ($src['vector'] ? '' : ';max-width:' . max(1, (int) round($src['w'] * $b['w'])) . 'px');
+        if ($auto) {
+            $border = $opts['border'] ?? $s['border'];
+            $frame = 'display:block' . ($bg || $border ? ';padding:' . round($s['pad'] / 1.5, 2) . '%' : '') . ($bg ? ';' . $bg : '') . ($border ? ';box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)' : '');
+            $item = 'position:relative;display:block;overflow:hidden;width:' . $l['width'] . '%;aspect-ratio:' . round($aspect, 5)
+                . ';max-width:' . ($src['vector'] ? '100%' : 'min(100%,' . max(1, (int) round($src['w'] * $b['w'])) . 'px)')
+                . ('center' === ($opts['align'] ?? 'left') ? ';margin-left:auto;margin-right:auto' : '');
+        }
         $img = 'position:absolute;display:block;max-width:none;height:auto;width:' . round(100 / $b['w'], 3) . '%;left:' . round(-$b['x'] / $b['w'] * 100, 3) . '%;top:' . round(-$b['y'] / $b['h'] * 100, 3) . '%';
 
         return '<span' . (isset($opts['class']) ? ' class="' . \rex_escape($opts['class']) . '"' : '') . ' style="' . \rex_escape($frame) . '"><span style="' . $item . '">'
@@ -173,12 +189,18 @@ final class Logo
             . ' width="' . $src['w'] . '" height="' . $src['h'] . '" alt="' . \rex_escape($alt) . '" loading="' . \rex_escape($opts['loading'] ?? 'lazy') . '" decoding="async" style="' . $img . '"></span></span>';
     }
 
-    /** @return array<string, mixed> Angaben für den Dialog, mit bis zu drei anderen Logos der Kategorie zum Vergleich */
+    /** @return array<string, mixed> Angaben für den Dialog, mit bis zu drei anderen Logos zum Vergleich */
     public static function info(string $file): array
     {
         $media = rex_media::get($file) ?? throw new RuntimeException(\rex_i18n::rawMsg('image_editor_error_not_found'));
+        // Vergleich: erst Logos der gleichen Kategorie, sonst eingepasste Logos aus anderen
         $others = [];
-        foreach (\rex_sql::factory()->getArray('SELECT filename FROM ' . \rex::getTable('media') . ' WHERE category_id = ? AND filename <> ? AND (image_editor LIKE \'%"logo"%\' OR filename LIKE \'%logo%\') ORDER BY (image_editor LIKE \'%"logo"%\') DESC, updatedate DESC LIMIT 12', [$media->getCategoryId(), $file]) as $row) {
+        $rows = \rex_sql::factory()->getArray('SELECT filename, category_id FROM ' . \rex::getTable('media') . ' WHERE filename <> ? AND (image_editor LIKE \'%"logo"%\' OR filename LIKE \'%logo%\') ORDER BY (category_id = ?) DESC, (image_editor LIKE \'%"logo"%\') DESC, updatedate DESC LIMIT 24', [$media->getFileName(), $media->getCategoryId()]);
+        $perm = \rex::getUser()?->getComplexPerm('media');
+        foreach ($rows as $row) {
+            if ($perm instanceof \rex_media_perm && !$perm->hasCategoryPerm((int) $row['category_id'])) {
+                continue;
+            }
             $other = rex_media::get((string) $row['filename']);
             if ($other && self::supported($other) && is_file(rex_path::media($other->getFileName()))) {
                 $others[] = ['settings' => self::settings($other->getFileName())] + self::source($other->getFileName());
