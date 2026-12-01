@@ -46,7 +46,7 @@ ImageEditor::url('bild.jpg', 960, '4:3');
 ImageEditor::shareUrl('bild.jpg');   // 1200 × 630, JPEG
 ```
 
-Eigene Typen: `image_editor` (ganzes Bild), `image_editor_original`, `_16x9`, `_16x10`, `_21x9`, `_3x2`, `_4x3`, `_1x1`, `_4x5`, `_3x4`; Breiten als `typ__breite`.
+Für alle Formate und Breiten gibt es nur den Typ `image_editor`, beides steht in der Adresse: `image_editor__640`, `image_editor__16x9__640` (`original`, `16x9`, `16x10`, `21x9`, `3x2`, `4x3`, `1x1`, `4x5`, `3x4`). Frühere Adressen wie `image_editor_16x9__640` gelten weiter.
 
 ## Logos
 

@@ -28,10 +28,13 @@ rex_extension::register('MEDIA_MANAGER_INIT', static function (rex_extension_poi
     if ($manager instanceof rex_media_manager && !in_array($type, (array) rex_config::get('image_editor', 'exclude_types', []), true)) {
         ImageEditor::useEdited($manager->getMedia());
     }
+    if ($manager instanceof rex_media_manager) {
+        ImageEditor::splitCache($manager, $type);
+    }
 });
 
-// Breiten „typ__breite“ (z. B. image_editor_16x9__640): Effekte des Grundtyps mit dieser Breite. LATE, weil media_srcset
-// jede „typ__breite“-Anfrage auf die Effekte des Grundtyps setzt – für image_editor_* entscheidet dieses AddOn.
+// Format und Breite aus dem Namen (image_editor__16x9__640). LATE, weil media_srcset jede „typ__breite“-Anfrage auf die
+// Effekte des Grundtyps setzt – für image_editor entscheidet dieses AddOn.
 rex_extension::register('MEDIA_MANAGER_FILTERSET', static function (rex_extension_point $ep) {
     return ImageEditor::filterset((string) $ep->getParam('rex_media_type'), rex_media_manager::getMediaFile()) ?? $ep->getSubject();
 }, rex_extension::LATE);

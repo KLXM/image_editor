@@ -6,7 +6,7 @@
 rex_sql_table::get(rex::getTable('media'))->removeColumn('image_editor')->alter();
 rex_dir::delete($this->getDataPath());
 // eigene Media-Manager-Typen entfernen
-foreach (array_keys(Klxm\ImageEditor\ImageEditor::types()) as $name) {
+foreach ([...array_keys(Klxm\ImageEditor\ImageEditor::types()), ...Klxm\ImageEditor\ImageEditor::formerTypes()] as $name) {
     $id = (int) (rex_sql::factory()->getArray('SELECT id FROM ' . rex::getTable('media_manager_type') . ' WHERE name = ?', [$name])[0]['id'] ?? 0);
     if ($id > 0) {
         rex_sql::factory()->setQuery('DELETE FROM ' . rex::getTable('media_manager_type_effect') . ' WHERE type_id = ?', [$id]);

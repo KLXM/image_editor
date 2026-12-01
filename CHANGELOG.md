@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-beta.9 – 2026-12-02
+
+- Neun Media-Manager-Typen weniger: Formate stehen in der Adresse (`image_editor__16x9__640`), ein Typ genügt. Frühere Adressen (`image_editor_16x9__640`) gelten weiter.
+
 ## 1.0.0-beta.8 – 2026-12-01
 
 - `Logo::html()`: Option `settings` überschreibt Größe, Lage und Innenabstand eines Logos nur für diese Ausgabe.

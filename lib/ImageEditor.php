@@ -115,14 +115,14 @@ final class ImageEditor
     }
 
     /**
-     * Adresse in einer Breite (Media-Manager-Typ image_editor_{w}; 0 = volle Größe). Mit $ratio (z. B. '16:9'): Bild in
-     * diesem Format – eigener Ausschnitt, sonst um den Fokuspunkt (image_editor_{a}x{b}_{w}).
+     * Adresse in einer Breite (image_editor__{w}; 0 = volle Größe). Mit $ratio (z. B. '16:9'): Bild in diesem Format –
+     * eigener Ausschnitt, sonst um den Fokuspunkt (image_editor__{a}x{b}__{w}). Es gibt dafür nur den Typ image_editor.
      */
     public static function url(string $file, int $width = 1280, ?string $ratio = null): string
     {
         $type = 'image_editor';
         if (null !== $ratio && in_array($ratio, self::CROPS, true)) {
-            $type .= '_' . str_replace(':', 'x', $ratio);
+            $type .= '__' . str_replace(':', 'x', $ratio);
             $width = max(1, $width);
         }
         // Breite als „typ__breite“ (wie media_srcset): Effekte des Grundtyps, Breite aus dem Namen (filterset())
@@ -540,11 +540,44 @@ final class ImageEditor
         ];
         $types['image_editor_share'] = [self::SHARE_RATIO, 1200, 'yes', 'Bildeditor: Vorschaubild für soziale Netzwerke (1200 × 630, JPEG)'];
         $types['image_editor_backdrop'] = ['', 48, 'yes', 'Bildeditor: unscharfer Hintergrund (JPEG)'];
-        foreach (self::CROPS as $r) {
-            $types['image_editor_' . str_replace(':', 'x', $r)] = [$r, 0, 'yes', 'Bildeditor: Format ' . $r . ' (eigener Ausschnitt oder Fokuspunkt)'];
-        }
 
         return $types;
+    }
+
+    /** @return list<string> frühere Typen je Format; ihre Adressen gelten weiter (filterset()) */
+    public static function formerTypes(): array
+    {
+        return array_map(static fn (string $r): string => 'image_editor_' . str_replace(':', 'x', $r), self::CROPS);
+    }
+
+    /**
+     * Typ-Name zerlegen: image_editor__640, image_editor__16x9__640, image_editor_base__640 und die früheren
+     * image_editor_16x9, image_editor_16x9__640.
+     *
+     * @return array{base: string, ratio: string, width: int, former: bool}|null
+     */
+    public static function parseType(string $type): ?array
+    {
+        $formats = implode('|', array_map(static fn (string $r): string => str_replace(':', 'x', $r), self::CROPS));
+        if (1 !== preg_match('/^image_editor(?:(?<base>_base)(?:__(?<bw>\d+))?|(?<sep>__?)(?<ratio>' . $formats . ')(?:__(?<rw>\d+))?|__(?<w>\d+))$/', $type, $m)) {
+            return null;
+        }
+        $ratio = $m['ratio'] ?? '';
+        $width = (int) ('' !== ($m['bw'] ?? '') ? $m['bw'] : ('' !== ($m['rw'] ?? '') ? $m['rw'] : ($m['w'] ?? 0)));
+        if ('' !== ($m['base'] ?? '') && 0 === $width) {
+            return null;   // der Grundtyp selbst steht in der Datenbank
+        }
+
+        return ['base' => 'image_editor' . ($m['base'] ?? ''), 'ratio' => str_replace('x', ':', $ratio), 'width' => $width, 'former' => '_' === ($m['sep'] ?? '')];
+    }
+
+    /** Frühere Typen (image_editor_16x9 …): media_negotiator kennt sie nicht, der Cache muss trotzdem je Format getrennt sein */
+    public static function splitCache(rex_media_manager $manager, string $type): void
+    {
+        $helper = 'FriendsOfRedaxo\\MediaNegotiator\\Helper';
+        if (true === (self::parseType($type)['former'] ?? false) && \rex_addon::get('media_negotiator')->isAvailable() && class_exists($helper)) {
+            $manager->setCachePath($manager->getCachePath() . 'ie-' . $helper::getRequestOutputFormat() . '-');
+        }
     }
 
     /**
@@ -583,33 +616,45 @@ final class ImageEditor
                 ])->addGlobalCreateFields()->addGlobalUpdateFields()->insert();
             }
         }
+        // früher ein Typ je Format, heute steckt das Format in der Adresse
+        foreach (self::formerTypes() as $name) {
+            $id = (int) ($sql->getArray('SELECT id FROM ' . rex::getTable('media_manager_type') . ' WHERE name = ? AND status = 1', [$name])[0]['id'] ?? 0);
+            if ($id > 0) {
+                rex_sql::factory()->setQuery('DELETE FROM ' . rex::getTable('media_manager_type_effect') . ' WHERE type_id = ?', [$id]);
+                rex_sql::factory()->setQuery('DELETE FROM ' . rex::getTable('media_manager_type') . ' WHERE id = ?', [$id]);
+            }
+        }
         \rex_addon::get('image_editor')->setConfig('negotiator', $negotiator);
         rex_media_manager::deleteCache();
         \rex_file::delete(rex_path::addonCache('media_manager', 'types.cache'));
     }
 
     /**
-     * Breiten „typ__breite“ (z. B. image_editor_16x9__640): Effekte des Grundtyps, Breite aus dem Namen.
+     * Format und Breite aus dem Namen (image_editor__16x9__640): Effekte des Grundtyps mit diesen Angaben.
      * media_negotiator findet über denselben Grundtyp seinen Effekt und trennt den Cache nach Format.
      *
      * @return list<array{effect: string, params: array<string, mixed>}>|null
      */
     public static function filterset(string $type, string $file): ?array
     {
-        if (1 !== preg_match('/^(image_editor(?:_\d+x\d+|_base|_original)?)__(\d+)$/', $type, $m)) {
+        $parsed = self::parseType($type);
+        if (null === $parsed) {
             return null;
         }
         // Breiten ohne eigene Stufe auf die nächstgrößere runden (wie media_srcset) – begrenzt die Zahl der Cache-Dateien
-        $width = self::WIDTHS[count(self::WIDTHS) - 1];
-        foreach (self::WIDTHS as $w) {
-            if ($w >= (int) $m[2]) {
-                $width = $w;
-                break;
+        $width = 0;
+        if ($parsed['width'] > 0) {
+            $width = self::WIDTHS[count(self::WIDTHS) - 1];
+            foreach (self::WIDTHS as $w) {
+                if ($w >= $parsed['width']) {
+                    $width = $w;
+                    break;
+                }
             }
         }
         $rows = rex_sql::factory()->getArray(
             'SELECT e.effect, e.parameters FROM ' . rex::getTable('media_manager_type') . ' t JOIN ' . rex::getTable('media_manager_type_effect') . ' e ON e.type_id = t.id WHERE t.name = ? ORDER BY e.priority',
-            [$m[1]],
+            [$parsed['base']],
         );
         if ([] === $rows) {
             return null;
@@ -624,6 +669,9 @@ final class ImageEditor
             }
             if ('image_editor' === $effect) {
                 $params['width'] = $width;
+                if ('' !== $parsed['ratio']) {
+                    $params['ratio'] = $parsed['ratio'];
+                }
             }
             $set[] = ['effect' => $effect, 'params' => $params];
         }
