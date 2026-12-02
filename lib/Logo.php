@@ -15,6 +15,8 @@ use function is_array;
 /**
  * Logos unterschiedlicher Form in einen Rahmen mit festem Seitenverhältnis einpassen. Einstellungen gehören zum Logo
  * (Größe, Lage, Innenabstand, Hintergrund, Rand), das Seitenverhältnis bestimmt der Ort der Ausgabe.
+ * Für Logos untereinander ohne festen Rahmen (Format 'auto', z. B. Seitenspalte) gibt es eine eigene Größe und einen
+ * eigenen Innenabstand („Untereinander“, gespeichert als logo_stack); ohne sie gelten die Werte von „Nebeneinander“.
  *
  *  - Leerrand wird erkannt und nicht mitgerechnet (Rasterbilder auf dem Server, SVG im Browser beim Speichern).
  *  - Größe nach optischer Fläche: Ein breiter Schriftzug wirkt so groß wie ein rundes Signet.
@@ -30,6 +32,8 @@ final class Logo
     public const AREA = 0.42;
     public const RATIOS = ['3:2', '2:1', '16:9', '4:3', '1:1'];
     private const DEFAULTS = ['scale' => 100, 'x' => 0.0, 'y' => 0.0, 'pad' => 8, 'bg' => 'none', 'border' => false, 'trim' => true, 'box' => null];
+    /** Werte, die „Untereinander“ eigens festlegen kann */
+    private const STACK_KEYS = ['scale' => [30, 250], 'pad' => [0, 30]];
 
     public static function supported(rex_media $media): bool
     {
@@ -49,12 +53,26 @@ final class Logo
         return (array) rex_extension::registerPoint(new rex_extension_point('IMAGE_EDITOR_LOGO_STYLES', $styles));
     }
 
-    /** @return array<string, mixed> gespeicherte Einstellungen mit Vorgaben */
-    public static function settings(string $file): array
+    /**
+     * @param bool $stack true: für Logos untereinander (eigene Größe und Innenabstand, sonst wie nebeneinander)
+     * @return array<string, mixed> gespeicherte Einstellungen mit Vorgaben
+     */
+    public static function settings(string $file, bool $stack = false): array
     {
-        $s = ImageEditor::stored($file)['logo'] ?? [];
+        $stored = ImageEditor::stored($file);
+        $s = $stored['logo'] ?? [];
+        $s = (is_array($s) ? array_intersect_key($s, self::DEFAULTS) : []) + self::DEFAULTS;
+        if ($stack && is_array($stored['logo_stack'] ?? null)) {
+            $s = array_intersect_key($stored['logo_stack'], self::STACK_KEYS) + $s;
+        }
 
-        return (is_array($s) ? array_intersect_key($s, self::DEFAULTS) : []) + self::DEFAULTS;
+        return $s;
+    }
+
+    /** Hat das Logo eigene Werte für „Untereinander“? */
+    public static function isStackSet(string $file): bool
+    {
+        return is_array(ImageEditor::stored($file)['logo_stack'] ?? null);
     }
 
     public static function isSet(string $file): bool
@@ -82,7 +100,20 @@ final class Logo
                 $logo['box'] = self::normalizeBox($in['box']);
             }
         }
-        ImageEditor::storeLogo($file, $logo);
+        // „Untereinander“: nur wenn mitgeschickt (ältere Aufrufe ändern es nicht); null oder „Automatisch“ entfernt es
+        $stack = false;
+        if (!is_array($in)) {
+            $stack = null;
+        } elseif (array_key_exists('stack', $in)) {
+            $stack = null;
+            if (is_array($in['stack'])) {
+                $stack = [];
+                foreach (self::STACK_KEYS as $key => [$min, $max]) {
+                    $stack[$key] = (int) round(max($min, min($max, (float) ($in['stack'][$key] ?? $logo[$key]))));
+                }
+            }
+        }
+        ImageEditor::storeLogo($file, $logo, $stack);
 
         return self::info($file);
     }
@@ -149,6 +180,7 @@ final class Logo
      * Logo im Rahmen ausgeben (alles per style, kein eigenes Stylesheet nötig).
      *
      * $ratio 'auto': ohne festes Seitenverhältnis. Die Höhe folgt dem Logo, die Größe entspricht der im 3:2-Rahmen, die Lage (x, y) entfällt.
+     * Größe und Innenabstand kommen dann aus „Untereinander“, falls dafür eigene Werte gespeichert sind.
      * Dann gilt $opts['align'] ('left' oder 'center').
      *
      * @param array{alt?: string, class?: string, sizes?: string, bg?: string, border?: bool, loading?: string, align?: string, settings?: array{scale?: int|float, x?: int|float, y?: int|float, pad?: int}} $opts bg, border und settings überschreiben die Einstellung des Logos, nur für diese Ausgabe
@@ -160,7 +192,7 @@ final class Logo
         if (!$media || !self::supported($media) || !preg_match('/^(\d+):(\d+)$/', $auto ? '3:2' : $ratio, $m) || !(int) $m[1] || !(int) $m[2]) {
             return '';
         }
-        $s = self::settings($file);
+        $s = self::settings($file, $auto);
         foreach (['scale' => [30, 250], 'x' => [-50, 50], 'y' => [-50, 50], 'pad' => [0, 30]] as $key => [$min, $max]) {
             if (is_numeric($opts['settings'][$key] ?? null)) {
                 $s[$key] = max($min, min($max, (float) $opts['settings'][$key]));
@@ -210,7 +242,8 @@ final class Logo
             }
         }
 
-        return ['file' => $file, 'display' => '' !== $media->getTitle() ? $media->getTitle() : $file, 'logo_set' => self::isSet($file), 'settings' => self::settings($file), 'source' => self::source($file),
+        return ['file' => $file, 'display' => '' !== $media->getTitle() ? $media->getTitle() : $file, 'logo_set' => self::isSet($file), 'settings' => self::settings($file),
+            'stack' => self::isStackSet($file) ? array_intersect_key(self::settings($file, true), self::STACK_KEYS) : null, 'source' => self::source($file),
             'raw_box' => self::bounds($file), 'ratios' => self::RATIOS, 'styles' => self::styles(), 'others' => $others, 'area' => self::AREA];
     }
 

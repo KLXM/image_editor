@@ -58,6 +58,13 @@ use Klxm\ImageEditor\Logo;
 echo Logo::html('logo.svg', '3:2', ['alt' => 'Name', 'sizes' => '300px', 'class' => 'partner']);
 ```
 
+**Nebeneinander und untereinander:** Logos in Rahmen (Raster, Logoleiste) und Logos untereinander ohne festen Rahmen (z. B. in einer Seitenspalte) brauchen oft eine andere Größe. Der Reiter „Untereinander“ im Dialog legt dafür eine eigene Größe und einen eigenen Innenabstand fest. Ausgegeben wird das mit dem Seitenverhältnis `auto`; ohne eigene Werte gelten die von „Nebeneinander“. Hintergrund, Rand und Leerrand gelten für beide.
+
+```php
+echo Logo::html('logo.svg', 'auto', ['alt' => 'Name', 'sizes' => '280px']);   // untereinander, Höhe folgt dem Logo
+Logo::settings('logo.svg', true);                                               // Werte für untereinander
+```
+
 SVG bleibt Vektor, GIF bleibt animiert. SVGs werden nicht auf dem Server gerendert; ihr Leerrand wird beim Speichern im Browser gemessen. Für E-Mails ist diese Ausgabe nicht geeignet.
 
 ## Für Entwickler

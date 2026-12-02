@@ -291,7 +291,7 @@ final class ImageEditor
         $before = self::ops($file);
         $beforeOrig = self::stored($file)['orig'] ?? null;
         // Ausschnitte je Format gelten für die bisherige Fassung – nur behalten, wenn sich an ihr nichts ändert
-        $keep = array_intersect_key(self::stored($file), array_flip($clean == self::ops($file) ? ['fx', 'fit', 'crops', 'logo'] : ['fx', 'fit', 'logo']));
+        $keep = array_intersect_key(self::stored($file), array_flip($clean == self::ops($file) ? ['fx', 'fit', 'crops', 'logo', 'logo_stack'] : ['fx', 'fit', 'logo', 'logo_stack']));
         $stored = null;
         if ([] !== $clean) {
             [$ow, $oh] = self::render($file, $clean);
@@ -415,7 +415,7 @@ final class ImageEditor
     public static function reset(string $file): array
     {
         self::save($file, []);
-        self::store($file, array_intersect_key(self::stored($file), ['logo' => 1]));
+        self::store($file, array_intersect_key(self::stored($file), ['logo' => 1, 'logo_stack' => 1]));
 
         return self::info($file);
     }
@@ -436,10 +436,17 @@ final class ImageEditor
     }
 
     /** @internal Logo-Einstellungen (Logo::save()), null = entfernen */
-    public static function storeLogo(string $file, ?array $logo): void
+    /** @param array<string, mixed>|null|false $stack Werte für „Untereinander“; null entfernt sie, false lässt sie unverändert */
+    public static function storeLogo(string $file, ?array $logo, array|null|false $stack = false): void
     {
         $data = self::stored($file);
         unset($data['logo']);
+        if (false !== $stack) {
+            unset($data['logo_stack']);
+            if (null !== $stack) {
+                $data['logo_stack'] = $stack;
+            }
+        }
         self::store($file, null !== $logo ? $data + ['logo' => $logo] : $data);
     }
 

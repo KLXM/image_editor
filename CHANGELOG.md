@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0-beta.11 – 2026-12-02
+
+- **Logos untereinander:** Neuer Reiter „Untereinander“ in „Als Logo einpassen“ mit eigener Größe und eigenem Innenabstand für Logos ohne festen Rahmen (z. B. Seitenspalte). `Logo::html(…, 'auto')` nutzt diese Werte, ohne sie gelten wie bisher die von „Nebeneinander“. Gespeichert als `logo_stack`; `Logo::settings($file, true)`, `Logo::isStackSet()`. `Logo::save()` ändert „Untereinander“ nur, wenn `stack` mitgeschickt wird. Bearbeiten und „Original wiederherstellen“ behalten die Werte.
+
 ## 1.0.0-beta.10 – 2026-12-02
 
 - Der eigene Ausschnitt „Original“ gilt auch in Typen, die nur verkleinern (z. B. Newsletter- und Teilen-Bilder).
