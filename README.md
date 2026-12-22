@@ -42,7 +42,8 @@ Nach Updates (`composer update`) wieder `php bin/console migrate` – das kopier
 ## Nutzung
 
 - **Medienpool:** In der Seitenleiste eines Bildes (wie die Mediathek in KLXM Studio) gibt es:
-  - eine Vorschau, in die du klickst, um den **Fokuspunkt** zu setzen,
+  - darüber die Vorschau des Cores, in die du klickst, um den **Fokuspunkt** zu setzen (der Fokuspunkt des Medienpools –
+    image_editor nutzt denselben Wert, auch im Editor unter „Fokus & Einpassen“),
   - die Werkzeuge Zuschneiden, Drehen, Spiegeln, Ausrichten und Entzerren,
   - **Zuschnitte je Format** als kleine Vorschauen; ein Klick öffnet den Ausschnitt dieses Formats, ein Punkt
     zeigt einen eigenen Ausschnitt,
@@ -80,8 +81,11 @@ echo ImageEditor::picture('bild.jpg', '16:9', ['(max-width: 639px)' => '4:5'], '
 
 ## Für Entwickler
 
-- Speicher: Spalte `rex_media.image_editor` (JSON: `ops`, `orig`, `fx`, `focus`, `fit`, `crops`, `at`); bearbeitete Fassung
+- Speicher: Spalte `rex_media.image_editor` (JSON: `ops`, `orig`, `fx`, `fit`, `crops`, `at`); bearbeitete Fassung
   unter `data/addons/image_editor/master/`.
+- Fokuspunkt: der des Cores (`rex_media.focuspoint`, `Media::$focusPoint`, gemessen am Original). `ImageEditor::focus($datei)`
+  liefert ihn auf dem bearbeiteten Bild, `ImageEditor::setFocus($datei, ['x' => …, 'y' => …])` setzt ihn von dort aus;
+  die Umrechnung macht `ImageEdit::mapPoint()`.
 - Ausgabe über den Media Manager: Typen `image_editor` (volle Größe) und `image_editor_320 … _2560` (AVIF/WebP je nach
   Browser), `image_editor_base` (ohne Anpassung, für die Vorschau).
 - Vorschaubild für soziale Netzwerke: `image_editor_share` – 1200 × 630 als JPEG (ohne WebP/AVIF), eigener Ausschnitt im

@@ -270,6 +270,101 @@ final class ImageEdit
         return ['x' => max(0, $x), 'y' => max(0, $y), 'w' => $pw, 'h' => $ph];
     }
 
+    /**
+     * Map a point through the steps of an edit: from the original (w×h, after EXIF orientation) to the edited version,
+     * or back with $inverse. Point and result in percent (0–100); a point outside the result is clamped to its edge.
+     * Used for the focal point, which the core stores relative to the original.
+     *
+     * @return array{0: float, 1: float}
+     */
+    public static function mapPoint(int $w, int $h, array $e, float $x, float $y, bool $inverse = false): array
+    {
+        // each step: [forward(x, y) in pixels, inverse(x, y), output width, output height] for its input size
+        $steps = [];
+        $cw = (float) max(1, $w);
+        $ch = (float) max(1, $h);
+        if (!empty($e['quad'])) {
+            $q = array_map(fn($p) => [$p[0] * $cw, $p[1] * $ch], $e['quad']);
+            [$W, $H] = self::perspectiveSize($q, $e['quad_fit'] ?? 'edges', $cw / $ch);
+            $rect = [[0, 0], [$W, 0], [$W, $H], [0, $H]];
+            $fw = self::homography($q, $rect);
+            $bw = self::homography($rect, $q);
+            if ($fw && $bw) {
+                $steps[] = [fn($x, $y) => self::project($fw, $x, $y), fn($x, $y) => self::project($bw, $x, $y), $W, $H];
+                [$cw, $ch] = [(float) $W, (float) $H];
+            }
+        }
+        if (!empty($e['flip_h']) || !empty($e['flip_v'])) {
+            $fh = !empty($e['flip_h']);
+            $fv = !empty($e['flip_v']);
+            $flip = fn($x, $y) => [$fh ? $cw - $x : $x, $fv ? $ch - $y : $y];
+            $steps[] = [$flip, $flip, $cw, $ch];
+        }
+        $rot = (int) ($e['rot'] ?? 0);
+        if (in_array($rot, [90, 180, 270], true)) {
+            [$iw, $ih] = [$cw, $ch];
+            $steps[] = match ($rot) {
+                90 => [fn($x, $y) => [$ih - $y, $x], fn($x, $y) => [$y, $ih - $x], $ih, $iw],
+                180 => [fn($x, $y) => [$iw - $x, $ih - $y], fn($x, $y) => [$iw - $x, $ih - $y], $iw, $ih],
+                default => [fn($x, $y) => [$y, $iw - $x], fn($x, $y) => [$iw - $y, $x], $ih, $iw],
+            };
+            if (90 === $rot || 270 === $rot) [$cw, $ch] = [$ch, $cw];
+        }
+        if (!empty($e['angle'])) {
+            // clockwise around the centre, then (without fill colour) the centred inscribed rectangle
+            $a = deg2rad((float) $e['angle']);
+            [$cos, $sin] = [cos($a), sin($a)];
+            [$bw2, $bh2] = self::rotatedBox($cw, $ch, (float) $e['angle']);
+            [$ow, $oh] = [$bw2, $bh2];
+            if (empty($e['fill'])) {
+                [$ow, $oh] = self::inscribed($cw, $ch, (float) $e['angle']);
+                [$ow, $oh] = [max(1, floor($ow) - 2), max(1, floor($oh) - 2)];
+            }
+            [$iw, $ih] = [$cw, $ch];
+            $steps[] = [
+                function ($x, $y) use ($iw, $ih, $cos, $sin, $ow, $oh) {
+                    [$dx, $dy] = [$x - $iw / 2, $y - $ih / 2];
+                    return [$ow / 2 + $cos * $dx - $sin * $dy, $oh / 2 + $sin * $dx + $cos * $dy];
+                },
+                function ($x, $y) use ($iw, $ih, $cos, $sin, $ow, $oh) {
+                    [$dx, $dy] = [$x - $ow / 2, $y - $oh / 2];
+                    return [$iw / 2 + $cos * $dx + $sin * $dy, $ih / 2 - $sin * $dx + $cos * $dy];
+                },
+                $ow, $oh,
+            ];
+            [$cw, $ch] = [(float) $ow, (float) $oh];
+        }
+        if (!empty($e['crop'])) {
+            $r = self::cropRect((int) round($cw), (int) round($ch), $e['crop']);
+            $steps[] = [fn($x, $y) => [$x - $r['x'], $y - $r['y']], fn($x, $y) => [$x + $r['x'], $y + $r['y']], $r['w'], $r['h']];
+        }
+        if (!$steps) {
+            return [round(max(0, min(100, $x)), 1), round(max(0, min(100, $y)), 1)];
+        }
+
+        // sizes before each step: the original, then the output of the previous step
+        $sizes = [[(float) max(1, $w), (float) max(1, $h)]];
+        foreach ($steps as $s) {
+            $sizes[] = [(float) $s[2], (float) $s[3]];
+        }
+        if ($inverse) {
+            [$W, $H] = end($sizes);
+            [$px, $py] = [$x / 100 * $W, $y / 100 * $H];
+            foreach (array_reverse($steps) as $s) {
+                [$px, $py] = ($s[1])($px, $py);
+            }
+            [$W, $H] = $sizes[0];
+        } else {
+            [$px, $py] = [$x / 100 * $sizes[0][0], $y / 100 * $sizes[0][1]];
+            foreach ($steps as $s) {
+                [$px, $py] = ($s[0])($px, $py);
+            }
+            [$W, $H] = end($sizes);
+        }
+
+        return [round(max(0, min(100, $px / $W * 100)), 1), round(max(0, min(100, $py / $H * 100)), 1)];
+    }
+
     /** Dimensions after each step for a w×h image – result [w, h] (for the interface and self-test) */
     public static function outputSize(int $w, int $h, array $e): array
     {
@@ -586,6 +681,20 @@ final class ImageEdit
             // perspective: skewed quad inside the red half → only red
             $im = self::perspectiveGd($mk(), [[10, 10], [90, 20], [85, 90], [15, 80]], 60, 50);
             $t(imagesx($im) === 60 && imagesy($im) === 50 && $red($im, 1, 1) && $red($im, 58, 48), 'GD: perspective maps the quadrilateral onto the rectangle');
+        }
+        // focal point: original ↔ edited version (the core stores it relative to the original)
+        $near = fn(array $a, array $b, float $d = 0.3) => abs($a[0] - $b[0]) <= $d && abs($a[1] - $b[1]) <= $d;
+        $t(self::mapPoint(200, 100, ['crop' => ['x' => 0.5, 'y' => 0, 'w' => 0.5, 'h' => 1, 'ratio' => 'free']], 75, 40) === [50.0, 40.0], 'focal point: crop of the right half');
+        $t(self::mapPoint(200, 100, ['rot' => 90], 0, 0) === [100.0, 0.0], 'focal point: 90° clockwise (top left becomes top right)');
+        $t(self::mapPoint(200, 100, ['flip_h' => true], 20, 30) === [80.0, 30.0], 'focal point: flip horizontally');
+        foreach ([
+            ['rot' => 270, 'flip_v' => true],
+            ['angle' => 12.5],
+            ['angle' => -8, 'fill' => '#ffffff', 'crop' => ['x' => 0.1, 'y' => 0.1, 'w' => 0.7, 'h' => 0.8, 'ratio' => 'free']],
+            ['quad' => [[0.05, 0.1], [0.9, 0.05], [0.95, 0.9], [0.1, 0.95]], 'rot' => 90, 'angle' => 5],
+        ] as $i => $e) {
+            $edited = self::mapPoint(1600, 900, $e, 48, 52);
+            $t($near(self::mapPoint(1600, 900, $e, $edited[0], $edited[1], true), [48.0, 52.0]), 'focal point: there and back again #' . ($i + 1));
         }
         return ['ok' => $ok, 'fails' => $fails];
     }

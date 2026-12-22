@@ -68,8 +68,25 @@ async function crop({ file, api, ratio = '' }) {
 const FIT_LABEL = () => ({ cover: t('Füllen (zuschneiden) – wie im Kit'), contain: t('Einpassen (ganzes Bild im Rahmen)'), original: t('Originalformat (Rahmen passt sich an)') });
 
 /**
- * Media pool (sidebar of an image), like the media library in KLXM Studio: preview with focal point (click into the image),
- * tools, "crops per ratio" (click opens the crop of that ratio), adjust and display in the frame.
+ * The core's focal point picker in the same form (media pool detail view): show the value saved here, so that
+ * „update“ does not overwrite it with the old one. The core stores the point relative to the original („x,y“).
+ */
+function syncCorePicker(box, value) {
+  const picker = box.closest('form')?.querySelector('[data-rex-focuspoint]');
+  const input = picker?.querySelector('input[type="hidden"]');
+  if (!input || typeof value !== 'string' || input.value === value) return;
+  input.value = value;
+  const marker = picker.querySelector('.rex-focuspoint-marker');
+  const [x, y] = value.split(',').map(Number);
+  if (marker && value) { marker.style.left = `${x}%`; marker.style.top = `${y}%`; marker.removeAttribute('data-unset'); }
+  else marker?.setAttribute('data-unset', '');
+  const output = picker.querySelector('output');
+  if (output) output.textContent = value ? `${x.toFixed(1)} % / ${y.toFixed(1)} %` : output.dataset.rexFocuspointNone || '';
+}
+
+/**
+ * Media pool (sidebar of an image, below the core's preview with its focal point picker), like the media library in
+ * KLXM Studio: tools, "crops per ratio" (click opens the crop of that ratio), adjust and display in the frame.
  */
 function init(scope = document) {
   scope.querySelectorAll('[data-image-editor]').forEach(async (box) => {
@@ -82,15 +99,12 @@ function init(scope = document) {
     try { m = await call(cfg.api, { file: cfg.file, action: 'info' }); } catch (err) { fail(err); return; }
 
     const render = () => {
-      const f = m.focus || { x: 50, y: 50 };
       const labels = LABELS(), fits = FIT_LABEL();
+      syncCorePicker(box, m.focuspoint);
       box.innerHTML = `
-        <div class="ie-pv" data-ie-focus title="${esc(t('Ins Bild klicken: Fokuspunkt setzen'))}">
-          <img src="${esc(m.url)}" alt="" draggable="false"><span class="ie-pv__dot" data-css="left:${f.x}%;top:${f.y}%"></span>
-        </div>
+        ${m.edit ? `<p class="image-editor-preview"><img src="${esc(m.url)}" alt="" loading="lazy"></p>` : ''}
         <p class="ie-orig"><a href="${esc(m.original)}" target="_blank" rel="noopener">${esc(t('Original ansehen'))}</a>${m.original_size ? ` · ${m.original_size.w} × ${m.original_size.h} px` : ''}</p>
         <div class="ie-bar" role="toolbar" aria-label="${esc(t('Bild bearbeiten'))}">${EDIT_TOOLS.map((k) => `<button type="button" class="ie-bar__btn" data-ie-tool="${k}"><span>${esc(labels[k])}</span></button>`).join('')}</div>
-        <p class="ie-help">${esc(t('Fokuspunkt: ins Bild klicken (z. B. aufs Gesicht). Dieser Bereich bleibt in jedem Format sichtbar.'))}</p>
         <h4 class="ie-sec">${esc(t('Zuschnitte je Format'))} <small>– ${esc(t('klicken zum Zoomen und Zuschneiden'))}</small></h4>
         <div class="ie-thumbs">${(m.ratios || []).map((r) => `<button type="button" class="ie-thumb${m.crops?.[r] ? ' is-set' : ''}" data-ie-ratio="${r}" title="${esc(m.crops?.[r] ? t('Eigener Ausschnitt') : t('Automatisch (Fokuspunkt)'))}">
           <span class="ie-thumb__img" data-css="aspect-ratio:${r.replace(':', '/')}"><img src="${esc(m.thumbs?.[r] || '')}" alt="" loading="lazy"></span><span class="ie-thumb__r">${r}</span></button>`).join('')}</div>
@@ -104,18 +118,8 @@ function init(scope = document) {
     render();
 
     box.addEventListener('click', async (e) => {
-      const pv = e.target.closest('[data-ie-focus]');
       const b = e.target.closest('[data-ie-tool],[data-ie-adjust],[data-ie-ratio]');
       try {
-        if (pv) {
-          // focal point: click into the image, adjustment and frame stay
-          const r = pv.querySelector('img').getBoundingClientRect();
-          const focus = { x: Math.round(Math.min(100, Math.max(0, (e.clientX - r.left) / r.width * 100)) * 10) / 10, y: Math.round(Math.min(100, Math.max(0, (e.clientY - r.top) / r.height * 100)) * 10) / 10 };
-          pv.querySelector('.ie-pv__dot').style.cssText = `left:${focus.x}%;top:${focus.y}%`;
-          m = await call(cfg.api, { file: cfg.file, action: 'adjust', fx: m.fx || '', focus: JSON.stringify(focus), fit: m.fit || 'cover' });
-          render();
-          return;
-        }
         if (!b) return;
         const item = b.dataset.ieAdjust
           ? await adjust({ file: cfg.file, api: cfg.api, tab: b.dataset.ieAdjust })

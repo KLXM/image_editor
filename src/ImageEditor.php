@@ -2,8 +2,8 @@
 
 namespace Klxm\ImageEditor;
 
-use Intervention\Image\Format;
 use GdImage;
+use Intervention\Image\Format;
 use Klxm\Meta\Alt;
 use Redaxo\Core\Database\Sql;
 use Redaxo\Core\Filesystem\File;
@@ -11,7 +11,9 @@ use Redaxo\Core\Filesystem\Path;
 use Redaxo\Core\Http\Response;
 use Redaxo\Core\MediaManager\MediaContext;
 use Redaxo\Core\MediaManager\MediaManager;
+use Redaxo\Core\MediaPool\FocusPoint;
 use Redaxo\Core\MediaPool\Media;
+use Redaxo\Core\MediaPool\MediaPoolCache;
 use Redaxo\Core\Translation\I18n;
 use RuntimeException;
 
@@ -43,6 +45,9 @@ final class ImageEditor
     /** Widths of the Media Manager types image_editor_{w} */
     public const array WIDTHS = [320, 480, 640, 800, 960, 1280, 1600, 1920, 2560];
 
+    /** Aspect ratios with their own crop (Media Manager types image_editor_{a}x{b}_{w}, MediaType\RatioImage) */
+    public const array RATIOS = ['16:9', '16:10', '21:9', '3:2', '4:3', '1:1', '4:5', '3:4'];
+
     /**
      * Formats offered to browsers that accept them, best first – set by the project in Project::configure(). AVIF files are
      * smaller, but encoding one takes several seconds on the first request: `[Format::AVIF, Format::WEBP]` only on fast servers.
@@ -51,9 +56,6 @@ final class ImageEditor
      */
     public static array $formats = [Format::WEBP];
 
-    /** Aspect ratios with their own crop (Media Manager types image_editor_{a}x{b}_{w}, MediaType\RatioImage) */
-    public const array RATIOS = ['16:9', '16:10', '21:9', '3:2', '4:3', '1:1', '4:5', '3:4'];
-
     /** @return array<string, mixed> stored data ({ops, orig, at}) */
     public static function stored(string $file): array
     {
@@ -61,6 +63,56 @@ final class ImageEditor
         $e = json_decode((string) ($row[0]['e'] ?? ''), true);
 
         return is_array($e) ? $e : [];
+    }
+
+    /**
+     * Focal point on the edited version in percent, null without one. The core stores it relative to the original
+     * (rex_media.focuspoint, set in the media pool or here); the edit's steps map it onto the edited version.
+     *
+     * @return array{x: float, y: float}|null
+     */
+    public static function focus(string $file): ?array
+    {
+        $point = Media::get($file)?->focusPoint;
+        if (null === $point) {
+            return null;
+        }
+        [$x, $y] = self::mapFocus($file, $point->x, $point->y, false);
+
+        return ['x' => $x, 'y' => $y];
+    }
+
+    /** Store the focal point (percent on the edited version; null = none) as the core's focal point of the original. */
+    public static function setFocus(string $file, ?array $focus): void
+    {
+        $value = null;
+        if (null !== $focus) {
+            [$x, $y] = self::mapFocus($file, (float) $focus['x'], (float) $focus['y'], true);
+            $value = (string) new FocusPoint($x, $y);
+        }
+        $current = Media::get($file)?->focusPoint;
+        if ($value === (null !== $current ? (string) $current : null)) {
+            return;
+        }
+        Sql::factory()->setQuery('UPDATE rex_media SET focuspoint = ? WHERE filename = ?', [$value, $file]);
+        MediaManager::deleteCache($file);
+        MediaPoolCache::delete($file);   // the core reads media from its cache files
+        Media::clearInstances($file);
+    }
+
+    /** @return array{0: float, 1: float} point mapped from the original to the edited version (or back) */
+    private static function mapFocus(string $file, float $x, float $y, bool $inverse): array
+    {
+        $ops = self::ops($file);
+        $orig = self::stored($file)['orig'] ?? null;
+        $media = Media::get($file);
+        $w = (int) ($orig['w'] ?? $media->width ?? 0);
+        $h = (int) ($orig['h'] ?? $media->height ?? 0);
+        if ([] === $ops || $w < 1 || $h < 1) {
+            return [round(max(0, min(100, $x)), 1), round(max(0, min(100, $y)), 1)];
+        }
+
+        return ImageEdit::mapPoint($w, $h, $ops, $x, $y, $inverse);
     }
 
     /** @return array<string, mixed> steps of the edit ([] = none) */
@@ -233,7 +285,7 @@ final class ImageEditor
             $h = $H;
             $w = (int) round($H * $ar);
         }
-        $f = Adjust::focus(self::stored($file)['focus'] ?? null) ?? ['x' => 50, 'y' => 50];
+        $f = self::focus($file) ?? ['x' => 50, 'y' => 50];
         $x = (int) round(min(max(0, $f['x'] / 100 * $W - $w / 2), $W - $w));
         $y = (int) round(min(max(0, $f['y'] / 100 * $H - $h / 2), $H - $h));
 
@@ -294,7 +346,7 @@ final class ImageEditor
             @unlink(Path::addonData('image_editor', 'master/' . $file . '.' . $ext));
         }
         // crops per ratio apply to the previous version – keep them only if it does not change
-        $keep = array_intersect_key(self::stored($file), array_flip($clean == self::ops($file) ? ['fx', 'focus', 'fit', 'crops'] : ['fx', 'focus', 'fit']));
+        $keep = array_intersect_key(self::stored($file), array_flip($clean == self::ops($file) ? ['fx', 'fit', 'crops'] : ['fx', 'fit']));
         $stored = null;
         if ([] !== $clean) {
             $src = Path::media($file);
@@ -344,9 +396,13 @@ final class ImageEditor
         if ('' !== $clean) {
             $data['fx'] = $clean;
         }
+        // focal point: the core's (relative to the original); the centre without one stays „none“
         if ($f = Adjust::focus($focus)) {
-            if (50.0 !== $f['x'] || 50.0 !== $f['y']) {
-                $data['focus'] = $f;
+            $set = self::focus($file);
+            $centre = 50.0 === $f['x'] && 50.0 === $f['y'];   // „reset focus“ in the dialog
+            $moved = null === $set ? !$centre : abs($set['x'] - $f['x']) > 0.15 || abs($set['y'] - $f['y']) > 0.15;
+            if ($moved) {   // unchanged: no rounding drift through the mapping
+                self::setFocus($file, $centre ? null : $f);
             }
         }
         if ('cover' !== ($m = Adjust::fit($fit))) {
@@ -380,7 +436,7 @@ final class ImageEditor
     {
         $d = self::stored($file);
         $css = [];
-        if ($f = Adjust::focus($d['focus'] ?? null)) {
+        if ($f = self::focus($file)) {
             $css[] = 'object-position:' . $f['x'] . '% ' . $f['y'] . '%';
         }
         if ('contain' === Adjust::fit($d['fit'] ?? '')) {
@@ -414,7 +470,9 @@ final class ImageEditor
             'edit' => [] !== $ops ? $ops : null,
             'fx' => self::fx($file),
             'fx_label' => Adjust::label(self::fx($file)),
-            'focus' => Adjust::focus(self::stored($file)['focus'] ?? null) ?? ['x' => 50, 'y' => 50],
+            'focus' => self::focus($file) ?? ['x' => 50, 'y' => 50],
+            // the core's focal point of the original („x,y“, '' = none) – keeps the media pool's picker in step
+            'focuspoint' => (string) (Media::get($file)->focusPoint ?? ''),
             'fit' => Adjust::fit(self::stored($file)['fit'] ?? ''),
             'crops' => self::crops($file),
             'ratios' => self::RATIOS,

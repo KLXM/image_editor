@@ -6,6 +6,7 @@ use Override;
 use Redaxo\Core\Addon\Addon;
 use Redaxo\Core\Core;
 use Redaxo\Core\Database\Column;
+use Redaxo\Core\Database\Sql;
 use Redaxo\Core\Database\Table;
 use Redaxo\Core\ExtensionPoint\Extension;
 use Redaxo\Core\Filesystem\Url;
@@ -14,10 +15,21 @@ use Redaxo\Core\MediaPool\ExtensionPoint\MediaDeleted;
 use Redaxo\Core\MediaPool\ExtensionPoint\MediaDetailSidebar;
 use Redaxo\Core\MediaPool\ExtensionPoint\MediaUpdated;
 use Redaxo\Core\MediaPool\Media;
+use Redaxo\Core\MediaPool\MediaPoolCache;
 use Redaxo\Core\Translation\I18n;
 use Redaxo\Core\View\Asset;
 
+use function in_array;
+use function is_array;
 use function Redaxo\Core\View\escape;
+
+use const FILE_IGNORE_NEW_LINES;
+use const FILE_SKIP_EMPTY_LINES;
+use const JSON_HEX_AMP;
+use const JSON_HEX_APOS;
+use const JSON_HEX_QUOT;
+use const JSON_HEX_TAG;
+use const JSON_UNESCAPED_SLASHES;
 
 final class ImageEditorAddon extends Addon
 {
@@ -26,6 +38,34 @@ final class ImageEditorAddon extends Addon
     {
         // steps of the edit per medium (JSON) – the original stays unchanged
         Table::get('rex_media')->ensureColumn(new Column(ImageEditor::COLUMN, 'text', true))->alter();
+        self::moveFocusToCore();
+    }
+
+    /**
+     * Earlier versions kept their own focal point (JSON key `focus`, relative to the edited version). It now is the
+     * core's (rex_media.focuspoint, relative to the original): move it there once, unless the core already has one.
+     */
+    private static function moveFocusToCore(): void
+    {
+        if (!Table::get('rex_media')->hasColumn('focuspoint')) {
+            return;
+        }
+        $sql = Sql::factory();
+        foreach ($sql->getArray('SELECT filename, focuspoint, ' . ImageEditor::COLUMN . ' AS e FROM rex_media WHERE ' . ImageEditor::COLUMN . ' LIKE ?', ['%"focus"%']) as $row) {
+            $data = json_decode((string) $row['e'], true);
+            if (!is_array($data) || !isset($data['focus'])) {
+                continue;
+            }
+            $file = (string) $row['filename'];
+            $focus = Adjust::focus($data['focus']);
+            unset($data['focus']);
+            $sql->setQuery('UPDATE rex_media SET ' . ImageEditor::COLUMN . ' = ? WHERE filename = ?', [[] !== $data ? json_encode($data, JSON_UNESCAPED_SLASHES) : null, $file]);
+            MediaPoolCache::delete($file);
+            Media::clearInstances($file);
+            if (null !== $focus && '' === trim((string) $row['focuspoint'])) {
+                ImageEditor::setFocus($file, $focus);
+            }
+        }
     }
 
     #[Override]
@@ -35,7 +75,7 @@ final class ImageEditorAddon extends Addon
         Extension::register(MediaUpdated::class, static function (MediaUpdated $ep): void {
             $media = $ep->media;
             $orig = ImageEditor::stored($media->fileName)['orig'] ?? null;
-            if ($orig && !\in_array([$media->width, $media->height], [[$orig['w'], $orig['h']], [$orig['h'], $orig['w']]], true)) {
+            if ($orig && !in_array([$media->width, $media->height], [[$orig['w'], $orig['h']], [$orig['h'], $orig['w']]], true)) {
                 ImageEditor::forget($media->fileName);
             }
         });
@@ -46,12 +86,8 @@ final class ImageEditorAddon extends Addon
             self::assets();
         }
         if (Core::isBackend() && str_starts_with(Request::get('page', 'string'), 'mediapool')) {
-            Extension::register(MediaDetailSidebar::class, static function (MediaDetailSidebar $ep): string {
-                // editable images: our preview (with focal point) replaces the media pool's – no duplicate preview
-                $panel = self::sidebar($ep->media->fileName);
-
-                return str_contains($panel, 'data-image-editor=') ? $panel : (string) $ep->subject . $panel;
-            });
+            // below the media pool's preview with its focal point picker (the core's focal point, also used here)
+            Extension::register(MediaDetailSidebar::class, static fn (MediaDetailSidebar $ep): string => (string) $ep->subject . self::sidebar($ep->media->fileName));
         }
     }
 
@@ -115,7 +151,6 @@ final class ImageEditorAddon extends Addon
             return '';
         }
         $why = ImageEditor::editable($media);
-        $info = $why ? null : ImageEditor::info($file);
         $config = json_encode(['file' => $file] + self::config(), JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 
         $h = '<section class="image-editor-panel"><h3 class="image-editor-panel__title"><i class="rex-icon fa-solid fa-crop-simple" aria-hidden="true"></i> ' . I18n::msg('image_editor_panel_title') . '</h3><div class="image-editor-panel__body">';
@@ -123,7 +158,6 @@ final class ImageEditorAddon extends Addon
             return $h . '<p class="ie-help">' . escape($why) . '</p></div></section>';
         }
         $h .= '<div class="image-editor-box" data-image-editor="' . escape($config) . '">'
-            . '<p class="image-editor-preview"><img src="' . escape($info['url']) . '" alt="" loading="lazy"></p>'
             . '<p class="ie-help" data-image-editor-state>' . I18n::msg('image_editor_loading') . '</p>'
             . '</div>';
 
