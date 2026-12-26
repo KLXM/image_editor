@@ -12,7 +12,7 @@
 ## Bilder bearbeiten für REDAXO 6
 
 Zerstörungsfreie Bildbearbeitung für den Medienpool (aus KLXM Studio, MIT): **Zuschneiden, Drehen, Spiegeln, Ausrichten,
-Entzerren**, dazu **Anpassen** (Effekte, Sättigung, Helligkeit, Kontrast, Schärfe), **Fokuspunkt/Einpassen** und
+Entzerren**, dazu **Anpassen** (Effekte, Sättigung, Helligkeit, Kontrast, Schärfe), **Fokuspunkt/Einpassen** (beim Einpassen mit Hintergrund: unscharfes Bild oder Farbe) und
 **Ausschnitt je Bildformat**: Für 16:9, 4:3, 1:1, 4:5 … legst du je Format selbst fest, welcher Teil des Bildes zu sehen
 ist, wenn der Fokuspunkt nicht reicht.
 Das Original im Medienpool bleibt unverändert – gespeichert werden nur die Schritte.
@@ -97,7 +97,7 @@ echo ImageEditor::picture('bild.jpg', '16:9', ['(max-width: 639px)' => '4:5'], '
   den Fokuspunkt. Das Bild hat danach genau das Format, im Rahmen schneidet CSS nichts mehr ab.
 - `ImageEditor::url($datei, $breite, $format)`, `::srcset($datei, $format)`, `::size($datei, $format)` (Format optional,
   z. B. `'16:9'`) und `::imgStyle($datei)` (object-position/-fit für den
-  Fokuspunkt). Eigene Media-Manager-Typen: `ImageEditor::useEdited($context)` am Anfang von `process()`.
+  Fokuspunkt, beim Einpassen auch den Hintergrund). Eigene Media-Manager-Typen: `ImageEditor::useEdited($context)` am Anfang von `process()`.
 - API: `index.php?rex-api-call=image_editor` (`action` = `info`, `save`, `adjust`, `crop` mit `ratio` und `rect` als
   Anteile `{x, y, w, h}` oder `null`) – Rechte des Medienpools.
 - JS: `ImageEditor.crop({ file, api, ratio })` öffnet den Dialog „Ausschnitt je Format“.

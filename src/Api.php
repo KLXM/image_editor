@@ -37,7 +37,7 @@ final class Api extends ApiFunction
             $data = match (Request::post('action', 'string', 'info')) {
                 'save' => ImageEditor::save($file, json_decode(Request::post('ops', 'string', ''), true) ?? []),
                 'crop' => ImageEditor::saveCrop($file, Request::post('ratio', 'string', ''), json_decode(Request::post('rect', 'string', 'null'), true)),
-                'adjust' => ImageEditor::saveAdjust($file, Request::post('fx', 'string', ''), json_decode(Request::post('focus', 'string', ''), true), Request::post('fit', 'string', 'cover')),
+                'adjust' => ImageEditor::saveAdjust($file, Request::post('fx', 'string', ''), json_decode(Request::post('focus', 'string', ''), true), Request::post('fit', 'string', 'cover'), Request::post('bg', 'string', '')),
                 default => ImageEditor::info($file),
             };
             self::send(['ok' => true, 'item' => $data] + (Request::post('i18n', 'string', '') ? ['i18n' => ImageEditorAddon::texts()] : []));

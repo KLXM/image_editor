@@ -33,15 +33,16 @@ export function cssFilter(a) {
     a.c !== 100 ? `contrast(${a.c / 100})` : '', a.k < 0 ? `blur(${(-a.k * 0.04).toFixed(2)}px)` : ''].filter(Boolean).join(' ') || 'none';
 }
 
-/** Open the dialog. m = data from the API (info), save({fx, focus, fit}) → Promise<item>. Result: item or undefined */
+/** Open the dialog. m = data from the API (info), save({fx, focus, fit, bg}) → Promise<item>. Result: item or undefined */
 export function adjustImage(m, { save, tab = 'adjust' } = {}) {
   return new Promise((resolve) => {
     const box = layerBox();
     box.querySelector('#ia-dlg')?.remove();
     box.insertAdjacentHTML('beforeend', '<dialog id="ia-dlg" class="ie ia" aria-labelledby="ia-title"></dialog>');
     const dlg = box.querySelector('#ia-dlg');
-    let st = { fx: parseFx(m.fx), focus: { ...(m.focus || { x: 50, y: 50 }) }, fit: m.fit || 'cover' };
-    const start = JSON.stringify([fxString(st.fx), st.focus, st.fit]);
+    let st = { fx: parseFx(m.fx), focus: { ...(m.focus || { x: 50, y: 50 }) }, fit: m.fit || 'cover', bg: m.bg || '' };
+    const sig = () => JSON.stringify([fxString(st.fx), st.focus, st.fit, st.fit === 'contain' ? st.bg : '']);
+    const start = sig();
     let result;
     let busy = false;
     const presets = m.presets || {};
@@ -83,6 +84,9 @@ export function adjustImage(m, { save, tab = 'adjust' } = {}) {
       dlg.querySelectorAll('[data-frame] img').forEach((i) => {
         i.style.filter = cssFilter(st.fx);
         i.style.objectFit = st.fit === 'contain' ? 'contain' : 'cover';
+        // background of the free area when fitting: blurred image or colour (transparent = checkerboard of the frame)
+        const bg = st.fit === 'contain' ? st.bg : '';
+        i.style.background = bg === 'blur' && m.backdrop ? `url("${unamp(m.backdrop)}") center/cover no-repeat` : bg.startsWith('#') ? bg : '';
         i.style.objectPosition = `${st.focus.x}% ${st.focus.y}%`;
       });
       $('.ie-info').textContent = tabNow === 'adjust' && st.fx.k > 0 ? t('Schärfen zeigt sich erst im gespeicherten Bild.') : '';
@@ -104,6 +108,9 @@ export function adjustImage(m, { save, tab = 'adjust' } = {}) {
         ['contain', t('Einpassen'), t('Ganzes Bild im Rahmen zeigen (z. B. für Logos, Grafiken).')], ['original', t('Originalformat'), t('Rahmen übernimmt das Seitenverhältnis des Bildes, wo das Kit es zulässt.')]];
       panel.innerHTML = `<h3 class="ia-h">${esc(t('Fokuspunkt'))}</h3><p class="f-help">${esc(t('Ins Bild klicken: Dieser Punkt bleibt beim Zuschneiden in Rahmen sichtbar.'))}</p>
         <h3 class="ia-h">${esc(t('Im Rahmen'))}</h3>` + fits.map(([v, l, h]) => `<label class="ia-fit"><input type="radio" name="ia-fit" value="${v}"${st.fit === v ? ' checked' : ''}> <span><strong>${esc(l)}</strong><small>${esc(h)}</small></span></label>`).join('')
+        + `<fieldset class="ia-bg" data-bg${st.fit === 'contain' ? '' : ' hidden'}><legend class="ia-h">${esc(t('Hintergrund'))}</legend>`
+        + [['', t('Keiner (durchsichtig)')], ...(m.backdrop ? [['blur', t('Unscharfes Bild')]] : []), ['color', t('Farbe')]].map(([v, l]) => `<label class="ia-fit"><input type="radio" name="ia-bg" value="${v}"${(v === 'color' ? st.bg.startsWith('#') : st.bg === v) ? ' checked' : ''}> <span>${esc(l)}</span>${v === 'color' ? ` <input type="color" name="ia-color" value="${esc(st.bg.startsWith('#') ? st.bg : '#ffffff')}" aria-label="${esc(t('Farbe'))}">` : ''}</label>`).join('')
+        + `</fieldset>`
         + `<h3 class="ia-h">${esc(t('Vorschau in Rahmen'))}</h3><div class="ia-frames">${['16-9', '1-1', '4-5'].map((r) => `<span class="ia-frame ia-frame--${r}" data-frame><img src="${esc(unamp(m.url))}" alt=""><small>${r.replace('-', ':')}</small></span>`).join('')}</div>
         <button type="button" class="adm-btn adm-btn--small adm-btn--ghost" data-reset="focus">${esc(t('Fokus zurücksetzen'))}</button>`;
     };
@@ -126,8 +133,8 @@ export function adjustImage(m, { save, tab = 'adjust' } = {}) {
       if (b.dataset.tab) return show(b.dataset.tab);
       if (b.dataset.preset !== undefined) { st.fx.p = b.dataset.preset; drawAdjust(); preview(); return; }
       if (b.dataset.reset === 'adjust') { st.fx = parseFx(''); drawAdjust(); preview(); return; }
-      if (b.dataset.reset === 'focus') { st.focus = { x: 50, y: 50 }; st.fit = 'cover'; drawFocus(); preview(); return; }
-      if (b.hasAttribute('data-resetall')) { st = { fx: parseFx(''), focus: { x: 50, y: 50 }, fit: 'cover' }; show(tabNow); return; }
+      if (b.dataset.reset === 'focus') { st.focus = { x: 50, y: 50 }; st.fit = 'cover'; st.bg = ''; drawFocus(); preview(); return; }
+      if (b.hasAttribute('data-resetall')) { st = { fx: parseFx(''), focus: { x: 50, y: 50 }, fit: 'cover', bg: '' }; show(tabNow); return; }
       if (b.hasAttribute('data-before')) { before = !before; b.setAttribute('aria-pressed', String(before)); preview(); return; }
       if (b.hasAttribute('data-cancel')) return close();
       if (b.hasAttribute('data-save')) return doSave(b);
@@ -139,7 +146,20 @@ export function adjustImage(m, { save, tab = 'adjust' } = {}) {
       r.nextElementSibling.textContent = r.dataset.range === 'k' ? (r.value > 0 ? '+' : '') + r.value : r.value + ' %';
       preview();
     });
-    panel.addEventListener('change', (e) => { if (e.target.name === 'ia-fit') { st.fit = e.target.value; preview(); } });
+    const setBg = () => {
+      const v = panel.querySelector('[name="ia-bg"]:checked')?.value || '';
+      st.bg = v === 'color' ? panel.querySelector('[name="ia-color"]').value : v;
+      preview();
+    };
+    panel.addEventListener('change', (e) => {
+      if (e.target.name === 'ia-fit') { st.fit = e.target.value; panel.querySelector('[data-bg]').hidden = st.fit !== 'contain'; preview(); }
+      if (e.target.name === 'ia-bg') setBg();
+    });
+    panel.addEventListener('input', (e) => {
+      if (e.target.name !== 'ia-color') return;
+      panel.querySelector('[name="ia-bg"][value="color"]').checked = true;
+      setBg();
+    });
 
     async function doSave(btn) {
       if (busy) return;
@@ -147,7 +167,7 @@ export function adjustImage(m, { save, tab = 'adjust' } = {}) {
       const err = $('.ie-err');
       err.hidden = true;
       try {
-        result = await save({ fx: fxString(st.fx), focus: st.focus, fit: st.fit });
+        result = await save({ fx: fxString(st.fx), focus: st.focus, fit: st.fit, bg: st.fit === 'contain' ? st.bg : '' });
         dlg.close();
       } catch (ex) {
         err.textContent = ex.message; err.hidden = false;
@@ -155,7 +175,7 @@ export function adjustImage(m, { save, tab = 'adjust' } = {}) {
     }
     async function close() {
       if (busy) return;
-      if (JSON.stringify([fxString(st.fx), st.focus, st.fit]) !== start && !(await ask({ title: t('Ungespeicherte Änderungen verwerfen?'), ok: t('Verwerfen') }))) return;
+      if (sig() !== start && !(await ask({ title: t('Ungespeicherte Änderungen verwerfen?'), ok: t('Verwerfen') }))) return;
       dlg.close();
     }
     dlg.oncancel = (e) => { e.preventDefault(); close(); };

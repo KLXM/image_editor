@@ -219,3 +219,7 @@ body:has(.rex-shell) { --adm-r-box: 0; }
 .ie-thumb.is-set .ie-thumb__r::after{content:"";display:inline-block;width:6px;height:6px;margin-left:5px;border-radius:50%;background:var(--adm-a);vertical-align:2px}
 .ie-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:0}
 .ie-orig{margin:-4px 0 0;font-size:12px;color:#6c757d}
+/* background of the free area when fitting (Fokus & Einpassen) */
+.ia-bg { margin: 6px 0 0; padding: 0; border: 0; }
+.ia-bg .ia-fit { align-items: center; }
+.ia-bg input[type="color"] { inline-size: 34px; block-size: 24px; padding: 0; border: 1px solid var(--adm-line, #d0d5dd); border-radius: 4px; background: none; cursor: pointer; }

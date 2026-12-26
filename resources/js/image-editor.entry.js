@@ -50,7 +50,7 @@ async function adjust({ file, api, tab = 'adjust' }) {
   if (m.editable) throw new Error(m.editable);
   return adjustImage(m, {
     tab,
-    save: (v) => call(api, { file, action: 'adjust', fx: v.fx, focus: JSON.stringify(v.focus), fit: v.fit }),
+    save: (v) => call(api, { file, action: 'adjust', fx: v.fx, focus: JSON.stringify(v.focus), fit: v.fit, bg: v.bg || '' }),
   });
 }
 

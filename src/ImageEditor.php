@@ -346,7 +346,7 @@ final class ImageEditor
             @unlink(Path::addonData('image_editor', 'master/' . $file . '.' . $ext));
         }
         // crops per ratio apply to the previous version – keep them only if it does not change
-        $keep = array_intersect_key(self::stored($file), array_flip($clean == self::ops($file) ? ['fx', 'fit', 'crops'] : ['fx', 'fit']));
+        $keep = array_intersect_key(self::stored($file), array_flip($clean == self::ops($file) ? ['fx', 'fit', 'bg', 'crops'] : ['fx', 'fit', 'bg']));
         $stored = null;
         if ([] !== $clean) {
             $src = Path::media($file);
@@ -381,7 +381,7 @@ final class ImageEditor
      *
      * @return array<string, mixed> data for the editor (info())
      */
-    public static function saveAdjust(string $file, mixed $fx, mixed $focus, mixed $fit): array
+    public static function saveAdjust(string $file, mixed $fx, mixed $focus, mixed $fit, mixed $bg = ''): array
     {
         $media = Media::get($file) ?? throw new RuntimeException(I18n::rawMsg('image_editor_error_not_found'));
         if (null !== ($why = self::editable($media))) {
@@ -392,7 +392,7 @@ final class ImageEditor
             throw new RuntimeException(I18n::rawMsg('image_editor_error_adjust'));
         }
         $data = self::stored($file);
-        unset($data['fx'], $data['focus'], $data['fit']);
+        unset($data['fx'], $data['focus'], $data['fit'], $data['bg']);
         if ('' !== $clean) {
             $data['fx'] = $clean;
         }
@@ -407,6 +407,10 @@ final class ImageEditor
         }
         if ('cover' !== ($m = Adjust::fit($fit))) {
             $data['fit'] = $m;
+        }
+        // background of the free area only when fitting
+        if ('contain' === $m && '' !== ($b = Adjust::bg($bg))) {
+            $data['bg'] = $b;
         }
         self::store($file, $data);
 
@@ -441,6 +445,13 @@ final class ImageEditor
         }
         if ('contain' === Adjust::fit($d['fit'] ?? '')) {
             $css[] = 'object-fit:contain';
+            $bg = Adjust::bg($d['bg'] ?? '');
+            $backdrop = 'blur' === $bg ? self::backdropUrl($file) : null;
+            if (null !== $backdrop) {
+                $css[] = 'background:url("' . $backdrop . '") center/cover no-repeat';
+            } elseif (str_starts_with($bg, '#')) {
+                $css[] = 'background:' . $bg;
+            }
         }
 
         return implode(';', $css);
@@ -474,6 +485,8 @@ final class ImageEditor
             // the core's focal point of the original („x,y“, '' = none) – keeps the media pool's picker in step
             'focuspoint' => (string) (Media::get($file)->focusPoint ?? ''),
             'fit' => Adjust::fit(self::stored($file)['fit'] ?? ''),
+            'bg' => Adjust::bg(self::stored($file)['bg'] ?? ''),
+            'backdrop' => self::backdropUrl($file),
             'crops' => self::crops($file),
             'ratios' => self::RATIOS,
             // preview per ratio (media pool: "crops per ratio")

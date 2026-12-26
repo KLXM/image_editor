@@ -1,5 +1,9 @@
 # Changelog
 
+## Unveröffentlicht
+
+- **Hintergrund beim Einpassen:** Unter „Fokus & Einpassen“ gibt es beim Einpassen jetzt die Wahl, was die freie Fläche im Rahmen füllt – nichts (durchsichtig), eine unscharfe Version des Bildes oder eine Farbe. Die Vorschau in den Rahmen zeigt es sofort; auf der Website setzt `ImageEditor::imgStyle()` den Hintergrund (gespeichert als `bg` neben `fit`, API `adjust` mit `bg`).
+
 ## 1.0.0-beta.6 – 2026-12-22
 
 - **Fokuspunkt des Cores:** Der Medienpool von REDAXO 6 hat jetzt einen eigenen Fokuspunkt (`Media::$focusPoint`). image_editor nutzt ihn statt eines eigenen: Gesetzt wird er im Medienpool mit dem Werkzeug des Cores oder wie bisher im Editor („Fokus & Einpassen“, auch auf der Website mit fluid plus) – beides ist derselbe Wert. Der Core misst ihn am Original, image_editor rechnet ihn auf das bearbeitete Bild um (Entzerren, Spiegeln, Drehen, Zuschnitt). So bleibt er auch nach einem neuen Zuschnitt an derselben Stelle im Motiv.

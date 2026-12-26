@@ -319,6 +319,16 @@ final class Adjust
         return ['x' => round(max(0, min(100, $x)), 1), 'y' => round(max(0, min(100, $y)), 1)];
     }
 
+    /** @internal Background of the free area when fitting (contain): blur (blurred image) | #rrggbb | '' (transparent) */
+    public static function bg(mixed $in): string
+    {
+        if ('blur' === $in) {
+            return 'blur';
+        }
+
+        return is_string($in) && 1 === preg_match('/^#[0-9a-f]{6}$/i', $in) ? strtolower($in) : '';
+    }
+
     /** @internal Fit: cover (fill, default) | contain (show whole) | original (frame in the image's aspect ratio) */
     public static function fit(mixed $in): string
     {
