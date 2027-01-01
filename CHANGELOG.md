@@ -1,6 +1,6 @@
 # Changelog
 
-## Unveröffentlicht
+## 1.0.0-beta.7 – 2027-01-01
 
 - **Hintergrund beim Einpassen:** Unter „Fokus & Einpassen“ gibt es beim Einpassen jetzt die Wahl, was die freie Fläche im Rahmen füllt – nichts (durchsichtig), eine unscharfe Version des Bildes oder eine Farbe. Die Vorschau in den Rahmen zeigt es sofort; auf der Website setzt `ImageEditor::imgStyle()` den Hintergrund (gespeichert als `bg` neben `fit`, API `adjust` mit `bg`).
 
